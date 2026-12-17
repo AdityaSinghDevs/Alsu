@@ -107,3 +107,8 @@ button:hover { border-color: rgba(240,138,176,.7); }
 .note { transition: opacity 2.2s; }
 .note.out { opacity: 0; }
 .touchHint { position: absolute; left: 0; right: 0; bottom: calc(3% + env(safe-area-inset-bottom, 0px)); text-align: center; margin: 0; font: 300 11px Jost, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: rgba(255,190,210,.6); pointer-events: none; animation: in 2s 14s backwards; }
+.greet { margin: 26px 0 0; font: italic 400 clamp(17px, 4.6vw, 21px)/1.5 'Cormorant Garamond', Georgia, serif; color: #f4b8c9; opacity: .9; }
+.overlay .constel { position: absolute !important; inset: 0; pointer-events: none; z-index: 0; }
+.overlay .pane { position: relative; z-index: 1; }
+.final { bottom: max(14%, 124px); }
+.touchHint { bottom: calc(max(9%, 84px) + env(safe-area-inset-bottom, 0px)); letter-spacing: .14em; font-size: 10px; padding: 0 16px; }

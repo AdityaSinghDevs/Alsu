@@ -8,6 +8,17 @@ export const HOME = {
   lede: 'I made something for you, Alice. It took me a while to find the right way to say it.',
   hint: ['SCROLL DOWN', 'IT IS WAITING FOR YOU'],
 
+  // line under the opening text, chosen by the time on her phone (hours are 0-23)
+  greet: [
+    { from: 5, to: 11, text: 'Good morning, *Alsu*. I hope today starts kindly for you.' },
+    { from: 12, to: 16, text: 'Good afternoon, *Alsu*. Taking a little break for me?' },
+    { from: 17, to: 20, text: 'Good evening, *jaanu*. Perfect time for this.' },
+    { from: 21, to: 4, text: 'Good night, *baby*. It is late, and I am so glad you are here.' },
+  ],
+  // special days override the line above. month 1-12, day 1-31. Add yours, for example her birthday or your anniversary:
+  // { m: 2, d: 14, text: 'Happy Valentine\u2019s Day, *Alsu*.' },
+  greetDates: [],
+
   considered: {
     eyebrow: 'WHAT I CONSIDERED',
     title: 'It took many nights to decide what to give you.',

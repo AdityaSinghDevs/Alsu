@@ -1,4 +1,4 @@
-import { MUSIC, MUSIC_START } from './content'
+import { MUSIC, MUSIC_START, VOICE } from './content'
 const START = Number(new URLSearchParams(location.search).get('t') ?? MUSIC_START) || 0
 let audio, ctx, gain, fallback
 
@@ -36,6 +36,7 @@ export function unlockAudio() {
 // The long-press on the flower: really start the song (from START) at volume 0, the hold raises it.
 export function startMusic() {
   init()
+  preloadVoice()
   ctx.resume().catch(() => {})
   if (!wanted) {
     wanted = true
@@ -96,4 +97,27 @@ export function tick(soft) {
   g.gain.value = soft ? 0.05 : 0.08
   src.connect(f).connect(g).connect(ctx.destination)
   src.start()
+}
+
+// her voice note: ducks the song, plays over it, then lets the song swell back
+let voiceBuf, voiceLoading
+function loadVoice() {
+  if (voiceBuf || voiceLoading || !ctx) return
+  voiceLoading = fetch(VOICE).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => { voiceBuf = b }).catch(() => {})
+}
+export function preloadVoice() { try { loadVoice() } catch (e) {} }
+export async function playVoice() {
+  try {
+    loadVoice()
+    await voiceLoading
+    if (!voiceBuf) return
+    await ctx.resume()
+    const src = ctx.createBufferSource(), g = ctx.createGain()
+    src.buffer = voiceBuf
+    g.gain.value = 1
+    src.connect(g).connect(ctx.destination)
+    setVolume(0.25, 1.5)
+    src.onended = () => setVolume(1, 4)
+    src.start()
+  } catch (e) { setVolume(1, 2) }
 }

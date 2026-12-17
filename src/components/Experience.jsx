@@ -63,7 +63,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onEnd,
       <ParticleSystem uniforms={uniforms} />
       <ReflectiveFloor />
       <CameraController cam={cam} uniforms={uniforms} free={free} tour={tour} />
-      {tour && <Tour stops={stops} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
+      {tour && <Tour words={flower.words} stops={stops} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
       <EffectComposer multisampling={4}>
         <Bloom mipmapBlur luminanceThreshold={0.86} luminanceSmoothing={0.2} intensity={0.35} radius={0.6} />
         <Vignette eskil={false} offset={0.3} darkness={0.6} />

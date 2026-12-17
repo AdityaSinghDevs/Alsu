@@ -12,12 +12,12 @@ export const BLOOM = [['Well, I know what my girl loves,', ' so not a real one,'
 export const TRANSLATIONS = { Alsu: 'Alsu, my love', jaanu: 'my darling', baby: 'baby', 'meri jaan': 'my life' }
 export const FINAL = ['117 languages in this flower,', 'but all I wanna say is', 'I love you, my lil Alice.']
 export const MUSIC = '/music.mp3' // put your song at public/music.mp3
-export const MUSIC_START = 16 // second the song starts from (override in the URL with ?t=45)
+export const MUSIC_START = 0 // second the song starts from (override in the URL with ?t=45)
 
 // ---- the final scene (when the I love you message shows) ----
-export const FINAL_ORBIT_SPEED = 0.9 // how fast the whole scene revolves (radians/second; 0.16 = one turn per ~40s, 0 = still)
-export const FINAL_SWAY = 4 // gentle sway of flower, petals and leaves (1 = the old subtle sway, 0 = none)
-export const FINAL_BOB = 3 // gentle up-and-down motion (0 = none, 2 = double)
+export const FINAL_ORBIT_SPEED = 0.16 // how fast the whole scene revolves (radians/second; 0.16 = one turn per ~40s, 0 = still)
+export const FINAL_SWAY = 2.5 // gentle sway of flower, petals and leaves (1 = the old subtle sway, 0 = none)
+export const FINAL_BOB = 1 // gentle up-and-down motion (0 = none, 2 = double)
 export const FINAL_LOOK_Y = -1.6 // final scene: where the camera aims, relative to the flower head (lower number = flower sits higher in frame, more of the stem shown)
 // music volume while she holds the first flower: starts at MIN the moment she presses, swells to MAX at 100% (0 to 1)
 export const MUSIC_HOLD_MIN = 0.3
@@ -25,3 +25,4 @@ export const MUSIC_HOLD_MAX = 0.9
 
 // typed after the lily message, right before the tour starts
 export const BRIDGE = '...and for the 117 ways of saying what I wanna say...'
+export const VOICE = '/voice.mp3' // her voice note, plays with the final message

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { buzz } from '../haptic'
 
 const rnd = (a, b) => a + Math.random() * (b - a)
 const ease = (x) => x * x * (3 - 2 * x)
@@ -82,6 +83,7 @@ function Critter({ kind, active, onPlay, onCaught }) {
     const s = st.current
     if (s.phase !== 'play') return // she can only catch it after it has hopped across a bit
     s.phase = 'caught'; s.caught = 0
+    buzz([30, 40, 30, 40, 100])
     root.current.position.set(root.current.position.x, root.current.position.y, 0)
   }
 

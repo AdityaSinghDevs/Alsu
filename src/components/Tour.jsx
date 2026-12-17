@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { FINAL_LOOK_Y, FINAL_ORBIT_SPEED, FINAL_SWAY, FINAL_BOB } from '../content'
 import { camMotion } from './CameraController'
+import { buzz } from '../haptic'
 
 const STOPS = 10, TRAVEL = 5, HOLD = 5, LAST = 8
 const UP = new THREE.Vector3(0, 1, 0)
@@ -42,11 +43,11 @@ export function pickStops(words, head) {
 }
 
 // One continuous spline through every stop: no cuts, the camera never stops flowing between sentences.
-export default function Tour({ stops, head, uniforms, onWord, onEnd, skip = false }) {
+export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd, skip = false }) {
   const { camera, size, gl } = useThree()
   const s = useRef(null)
   // after the tour she can hold the flower: drag = turn, pinch/scroll = zoom toward the fingers; letting go eases everything back
-  const ui = useRef({ on: false, yaw: 0, pitch: 0, lz: 0, pan: new THREE.Vector3(), ptr: new Map(), active: false, idle: 0, orbitF: 1, dist: 10, right: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0), tf: 0.35, aspect: 1, e0: 0.3 })
+  const ui = useRef({ on: false, yaw: 0, pitch: 0, lz: 0, pan: new THREE.Vector3(), ptr: new Map(), active: false, idle: 0, orbitF: 1, dist: 10, right: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0), tf: 0.35, aspect: 1, e0: 0.3, lit: null, tap: null, sx: 0, sy: 0, t0: 0, moved: false, maxPtr: 0 })
 
   useEffect(() => {
     const el = gl.domElement, u = ui.current
@@ -59,10 +60,16 @@ export default function Tour({ stops, head, uniforms, onWord, onEnd, skip = fals
       u.pan.addScaledVector(u.right, nx * u.tf * u.aspect * u.dist * (1 - ff)).addScaledVector(u.up, ny * u.tf * u.dist * (1 - ff))
       u.lz = lz
     }
-    const down = (e) => { if (!u.on) return; el.setPointerCapture?.(e.pointerId); u.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); u.active = true }
+    const down = (e) => {
+      if (!u.on) return
+      el.setPointerCapture?.(e.pointerId)
+      if (!u.ptr.size) { u.sx = e.clientX; u.sy = e.clientY; u.t0 = performance.now(); u.moved = false; u.maxPtr = 0 }
+      u.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); u.maxPtr = Math.max(u.maxPtr, u.ptr.size); u.active = true
+    }
     const move = (e) => {
       const p = u.ptr.get(e.pointerId)
       if (!p) return
+      if (Math.hypot(e.clientX - u.sx, e.clientY - u.sy) > 10) u.moved = true
       if (u.ptr.size === 1) { u.yaw -= (e.clientX - p.x) * 0.006; u.pitch += (e.clientY - p.y) * 0.005 }
       else if (u.ptr.size === 2) {
         const [a, b] = [...u.ptr.entries()]
@@ -75,7 +82,14 @@ export default function Tour({ stops, head, uniforms, onWord, onEnd, skip = fals
       }
       p.x = e.clientX; p.y = e.clientY
     }
-    const up = (e) => { u.ptr.delete(e.pointerId); if (!u.ptr.size) { u.active = false; u.idle = 0 } }
+    const up = (e) => {
+      if (!u.ptr.has(e.pointerId)) return
+      u.ptr.delete(e.pointerId)
+      if (!u.ptr.size) {
+        u.active = false; u.idle = 0
+        if (e.type === 'pointerup' && !u.moved && u.maxPtr === 1 && performance.now() - u.t0 < 500) u.tap = { x: e.clientX, y: e.clientY } // a tap, not a drag
+      }
+    }
     const wheel = (e) => { if (!u.on) return; e.preventDefault(); u.active = true; u.idle = 0; zoomAt(Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY); clearTimeout(u.wt); u.wt = setTimeout(() => { if (!u.ptr.size) u.active = false }, 150) }
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('wheel', wheel, { passive: false })
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('wheel', wheel); clearTimeout(u.wt) }
@@ -154,11 +168,37 @@ export default function Tour({ stops, head, uniforms, onWord, onEnd, skip = fals
       uniforms.uHiPos.value.copy(c.stops[c.k].P)
       onWord(c.stops[c.k].ph)
     }
-    uniforms.uHiAmt.value += ((c.shown ? 1 : 0) - uniforms.uHiAmt.value) * Math.min(1, d * 4)
+    uniforms.uHiAmt.value += ((c.shown || ui.current.lit ? 1 : 0) - uniforms.uHiAmt.value) * Math.min(1, d * 4)
 
     ui.current.on = atEnd
     if (atEnd) {
       const u = ui.current
+      if (u.lit) { u.lit.t += d; if (u.lit.t > 6) { u.lit = null; onWord(null) } }
+      if (u.tap) { // tap a sentence: it lights up and shows its meaning
+        const tp = u.tap; u.tap = null
+        const r = gl.domElement.getBoundingClientRect(), W = r.width, H = r.height
+        const tm = uniforms.uTime.value, sw = uniforms.uSway.value, bob = uniforms.uBob.value
+        const A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1)
+        const proj = (v) => { const q = v.clone().project(camera); return [(q.x * 0.5 + 0.5) * W + r.left, (-q.y * 0.5 + 0.5) * H + r.top, q.z] }
+        let best = null, bestD = 1e9
+        for (const w of words) {
+          const ps = w.pose[1], s = w.sway * sw
+          A.copy(ps.P)
+          A.y += bob * w.sway * (0.07 * Math.sin(tm * 0.9 + A.x * 0.5 + A.z * 0.5) + 0.03 * Math.sin(tm * 1.7 + A.y))
+          const az = s * 0.028 * Math.sin(tm * 0.5), ax = s * 0.02 * Math.sin(tm * 0.37 + 1.3)
+          A.applyAxisAngle(X, ax).applyAxisAngle(Z, az)
+          B.copy(ps.T).applyAxisAngle(X, ax).applyAxisAngle(Z, az).multiplyScalar(ps.len / 2)
+          const p1 = proj(A.clone().add(B)), p2 = proj(A.clone().sub(B)), dist = camera.position.distanceTo(A)
+          if (p1[2] > 1 || p2[2] > 1) continue
+          const ppu = H / (2 * Math.tan((camera.fov * Math.PI) / 360) * dist), tol = Math.max(16, 0.5 * w.h * ppu + 10)
+          const dx = p2[0] - p1[0], dy = p2[1] - p1[1], l2 = dx * dx + dy * dy || 1
+          const k = Math.max(0, Math.min(1, ((tp.x - p1[0]) * dx + (tp.y - p1[1]) * dy) / l2))
+          const dd = Math.hypot(tp.x - (p1[0] + dx * k), tp.y - (p1[1] + dy * k))
+          if (dd <= tol && dist < bestD) { bestD = dist; best = w } // the front-most sentence under her finger
+        }
+        if (best) { u.lit = { t: 0 }; uniforms.uHiPos.value.copy(best.pose[1].P); onWord(best.ph); buzz(14) }
+        else if (u.lit) { u.lit = null; onWord(null) }
+      }
       if (!u.active) { // let go: ease back to the original view, then the revolve resumes
         u.idle += d
         if (u.idle > 0.5) {

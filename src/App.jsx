@@ -14,7 +14,9 @@ import { HOME, TITLE } from './home'
 import { rich } from './utils/rich'
 import Bud3D from './components/Bud3D'
 import BunnyScene from './components/Bunny'
-import { startMusic, nudgeMusic, setVolume, tick } from './music'
+import { startMusic, nudgeMusic, setVolume, tick, playVoice } from './music'
+import { buzz } from './haptic'
+import Constellation from './components/Constellation'
 
 const stars = Array.from({ length: 220 }, (_, i) => ({ width: i % 12 ? 1 : 2, height: i % 12 ? 1 : 2, left: Math.random() * 100 + '%', top: Math.random() * 100 + '%', animationDelay: -Math.random() * 4 + 's' }))
 
@@ -54,13 +56,15 @@ function Hold({ ready, onDone }) {
   const down = useRef(false)
   const pRef = useRef(0)
   useEffect(() => {
-    let v = 0, last = performance.now(), id
+    let v = 0, last = performance.now(), id, beat = 0, fin = false
     const tick = (now) => {
       const dt = (now - last) / 1000
       last = now
       v = Math.max(0, Math.min(1, v + (down.current ? dt / 5 : -dt / 3)))
       setP(v)
       pRef.current = v
+      if (down.current && now > beat && v < 1) { buzz([26, 60, 34]); beat = now + 920 - 560 * v } // heartbeat that quickens as the seed grows
+      if (v >= 1 && ready && !fin) { fin = true; buzz([60, 50, 60, 50, 220]) }
       setVolume(down.current || v > 0 ? MUSIC_HOLD_MIN + (MUSIC_HOLD_MAX - MUSIC_HOLD_MIN) * Math.pow(v, 0.8) : 0, 0.15) // audible from the first moment of the hold
       if (v >= 1 && ready) return onDone()
       id = requestAnimationFrame(tick)
@@ -71,6 +75,7 @@ function Hold({ ready, onDone }) {
   const release = () => (down.current = false)
   return (
     <div className="overlay pop">
+      <Constellation pRef={pRef} />
       <div className="pane center">
         <p className="eyebrow">{HOME.seed.eyebrow}</p>
         <h2>{rich(HOME.seed.title)}</h2>
@@ -82,6 +87,14 @@ function Hold({ ready, onDone }) {
       </div>
     </div>
   )
+}
+
+function greeting() {
+  const n = new Date(), h = n.getHours()
+  const day = HOME.greetDates.find((g) => g.m === n.getMonth() + 1 && g.d === n.getDate())
+  if (day) return day.text
+  const g = HOME.greet.find((x) => (x.from <= x.to ? h >= x.from && h <= x.to : h >= x.from || h <= x.to))
+  return g ? g.text : ''
 }
 
 function Reveal({ children, className = '' }) {
@@ -130,7 +143,7 @@ function BunnySection({ idx, onCaught }) {
   }, [])
   return (
     <section ref={ref} className="bunnySec">
-      <BunnyScene kind={B.kind} active={on} onPlay={() => setPlay(true)} onCaught={() => { setGot(true); setTimeout(onCaught, 900) }} />
+      <BunnyScene kind={B.kind} active={on} onPlay={() => setPlay(true)} onCaught={() => { setGot(true); setTimeout(onCaught, 3400) }} />
       <div className="bunnyText">
         <p className="eyebrow">{B.eyebrow}</p>
         <h2 className={play || got ? 'show' : ''}>{rich(got ? B.caught : B.prompt)}</h2>
@@ -260,6 +273,11 @@ function Bloom({ data }) {
     return () => clearTimeout(t)
   }, [tour])
   useEffect(() => {
+    if (!ended) return
+    const t = setTimeout(playVoice, 1200)
+    return () => clearTimeout(t)
+  }, [ended])
+  useEffect(() => {
     setVolume(1, 8)
     const t = setTimeout(() => setDone(true), new URLSearchParams(location.search).has('tour') ? 100 : 27000)
     return () => clearTimeout(t)
@@ -279,7 +297,7 @@ function Bloom({ data }) {
         </div>
       )}
       {ended && <div className="final script">{FINAL.map((l, i) => <p key={l} style={{ animationDelay: 1 + i * 1.8 + 's' }}>{rich(l)}</p>)}</div>}
-      {ended && <p className="touchHint">drag to turn the flower · pinch or scroll to zoom</p>}
+      {ended && <p className="touchHint">tap a sentence · drag to turn · pinch to zoom</p>}
     </div>
   )
 }
@@ -317,6 +335,7 @@ export default function App() {
                 <p className="eyebrow">{HOME.eyebrow}</p>
                 <h1>{rich(HOME.title)}</h1>
                 <p className="lede">{rich(HOME.lede)}</p>
+                <p className="greet">{rich(greeting())}</p>
                 <p className="hint">{HOME.hint[0]} ↓<br />{HOME.hint[1]}</p>
               </Reveal>
             </div></section>
