@@ -9,12 +9,13 @@ const vertex = /* glsl */ `
   attribute vec4 iUV, iShape, iFrom, iColor, iMeta;
 
   uniform float uTime, uGrow, uAssemble, uBudScale, uBloom, uLeaf, uLeafOpen, uSway, uBob, uHiAmt;
+  uniform float uLitG[32];
   uniform vec3 uB0, uB1, uB2, uB3, uHeadBase, uHiPos;
 
   varying vec2 vUv;
   varying vec4 vRect;
   varying vec3 vColor;
-  varying float vVis, vFly, vHi;
+  varying float vVis, vFly, vHi, vLit;
 
   vec3 bez(float t) {
     float s = 1.0 - t;
@@ -90,6 +91,7 @@ const vertex = /* glsl */ `
     vVis = smoothstep(0.02, 0.45, local);
     vFly = 1.0 - settle;
     vHi = uHiAmt * (1.0 - step(0.015, distance(iPos1, uHiPos)));
+    vLit = uLitG[int(iMeta.w + 0.5)];
 
     // ---- light: soft pink key, champagne rim, low ambient
     vec3 V = normalize(cameraPosition - wp);
@@ -108,11 +110,11 @@ const vertex = /* glsl */ `
 const fragHead = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec2 uAtlasSize;
-  uniform float uTime;
+  uniform float uTime, uShine;
   varying vec2 vUv;
   varying vec4 vRect;
   varying vec3 vColor;
-  varying float vVis, vFly, vHi;
+  varying float vVis, vFly, vHi, vLit;
   vec2 atlasUv() {
     float x = gl_FrontFacing ? vUv.x : 1.0 - vUv.x;   // readable from behind as well
     return vec2(mix(vRect.x, vRect.z, x), mix(vRect.y, vRect.w, vUv.y));
@@ -133,6 +135,9 @@ export const solidFragment = fragHead + /* glsl */ `
     float cov = smoothstep(th - 0.14, th + 0.14, a);
     if (cov < 0.01) discard;
     vec3 col = vColor * (1.0 + 0.45 * vFly) + vec3(1.0, 0.9, 0.75) * 0.1 * vFly;
+    float pulse = 0.9 + 0.1 * sin(uTime * 1.8 + vRect.x * 40.0);
+    col = mix(col, vec3(0.66, 0.38, 1.0) * 1.4 * pulse, vLit * 0.74); // violet glow on the lit petals
+    col *= 1.0 + uShine * 0.5;
     col = mix(col, vec3(1.0, 0.1, 0.2) * (1.6 + 0.4 * sin(uTime * 5.0)), vHi);
     gl_FragColor = vec4(col, cov);
   }
@@ -141,11 +146,13 @@ export const solidFragment = fragHead + /* glsl */ `
 export const glowVertex = vertex
 export const glowFragment = fragHead + /* glsl */ `
   void main() {
-    if ((vFly < 0.01 && vHi < 0.01) || vVis < 0.01) discard;
+    if ((vFly < 0.01 && vHi < 0.01 && vLit < 0.01 && uShine < 0.01) || vVis < 0.01) discard;
     float halo = texture2D(uMap, atlasUv(), 2.5).a;
     float wide = texture2D(uMap, atlasUv(), 4.5).a;
     vec3 c = vColor * halo * vFly * vVis * 0.35;
     c += vec3(1.0, 0.08, 0.18) * (halo * 1.0 + wide * 0.8) * vHi * (0.8 + 0.2 * sin(uTime * 5.0));
+    c += vec3(0.6, 0.3, 1.0) * (halo * 0.9 + wide * 0.9) * vLit * vVis * (0.85 + 0.15 * sin(uTime * 1.8));
+    c += vColor * halo * vVis * uShine * 0.4;
     gl_FragColor = vec4(c, 1.0);
   }
 `

@@ -5,16 +5,20 @@ import { FINAL_LOOK_Y, FINAL_ORBIT_SPEED, FINAL_SWAY, FINAL_BOB } from '../conte
 import { camMotion } from './CameraController'
 import { buzz } from '../haptic'
 
-const STOPS = 10, TRAVEL = 5, HOLD = 5, LAST = 8
+const STOPS = 10, LAST = 8
+const FAST_ORDER = [11, 12, 13, 1, 5, 3, 7, 2, 6, 4, 8, 21] // leaves first, then the petals hopping around the ring, then the heart of the flower
 const UP = new THREE.Vector3(0, 1, 0)
 const ease = (x) => x * x * x * (x * (x * 6 - 15) + 10)
 const catmull = (pts) => new THREE.CatmullRomCurve3(pts, false, 'centripetal')
 
 export function pickStops(words, head) {
   const big = words.filter((w) => w.comp !== 0 && w.h > (w.comp === 1 ? 0.05 : 0.065))
+  // mostly the many languages; our own words and memories get just two stops, one in each half, never back to back
   const ours = big.filter((w) => w.ph.lang === 'us' && w.comp !== 1)
-  const leaves = big.filter((w) => w.comp === 1)
-  const nonLeaves = big.filter((w) => w.comp !== 1)
+  const slots = new Set([2 + Math.floor(Math.random() * 3), 6 + Math.floor(Math.random() * 3)])
+  const lang = big.filter((w) => w.ph.lang !== 'us')
+  const leaves = lang.filter((w) => w.comp === 1)
+  const nonLeaves = lang.filter((w) => w.comp !== 1)
   const stops = [], seen = new Set()
   let consecutiveLeaves = 0
 
@@ -23,10 +27,10 @@ export function pickStops(words, head) {
     // If there aren't enough eligible leaf words, fall back to the regular pool.
     const wantsLeaf = stops.length % 3 === 1 && consecutiveLeaves < 2 && leaves.length > 0
     let pool
-    if (wantsLeaf) pool = leaves
-    else if (consecutiveLeaves >= 2) pool = nonLeaves.length ? nonLeaves : big
-    else if (stops.length % 3 === 2 && ours.length) pool = ours
-    else pool = nonLeaves.length ? nonLeaves : big
+    if (slots.has(stops.length) && ours.length) pool = ours
+    else if (wantsLeaf) pool = leaves
+    else if (consecutiveLeaves >= 2) pool = nonLeaves.length ? nonLeaves : lang
+    else pool = nonLeaves.length ? nonLeaves : lang
 
     const w = pool[Math.floor(Math.random() * pool.length)]
     const last = stops[stops.length - 1]
@@ -42,8 +46,29 @@ export function pickStops(words, head) {
   return stops
 }
 
+// the fast finale: one stop per whole petal / leaf, framed so the entire shape fills the view
+export function pickFast(words, head) {
+  const groups = new Map()
+  for (const w of words) if (w.aux > 0) { if (!groups.has(w.aux)) groups.set(w.aux, []); groups.get(w.aux).push(w) }
+  const out = []
+  for (const g of FAST_ORDER) {
+    const ws = groups.get(g)
+    if (!ws || ws.length < 5) continue
+    const C = new THREE.Vector3()
+    ws.forEach((w) => C.add(w.pose[1].P))
+    C.divideScalar(ws.length)
+    const dist = ws.map((w) => w.pose[1].P.distanceTo(C)).sort((a, b) => a - b)
+    const E = Math.max(0.9, dist[Math.floor(dist.length * 0.96)])
+    const o = C.clone().sub(head).setY(0)
+    if (o.lengthSq() < 0.05) o.set(0.7, 0, 0.7)
+    o.normalize().multiplyScalar(g === 21 ? 0.5 : 1).add(new THREE.Vector3(0, g === 21 ? 0.9 : 0.55, 0)).normalize()
+    out.push({ P: C, out: o, E, g, strength: g >= 11 ? 0.6 : 1 })
+  }
+  return out
+}
+
 // One continuous spline through every stop: no cuts, the camera never stops flowing between sentences.
-export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd, skip = false }) {
+export default function Tour({ words = [], stops, fast = [], head, uniforms, onWord, onPhase = () => {}, onEnd, skip = false }) {
   const { camera, size, gl } = useThree()
   const s = useRef(null)
   // after the tour she can hold the flower: drag = turn, pinch/scroll = zoom toward the fingers; letting go eases everything back
@@ -104,14 +129,30 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
       const look0 = camera.position.clone().addScaledVector(dir, camera.position.distanceTo(head))
       const pos = [camera.position.clone()], look = [look0], up = [camera.up.clone().normalize()]
       const tf = Math.tan((camera.fov * Math.PI) / 360) * aspect
-      stops.forEach((w) => {
-        const dist = THREE.MathUtils.clamp(w.len / (1.4 * tf * (aspect > 1.1 ? 0.55 : 0.8)), 0.5, 3)
-        const p = w.P.clone().addScaledVector(w.out, dist)
+      const R0 = 10 / Math.min(1, aspect * 1.2), endLook0 = head.clone().add(new THREE.Vector3(0, FINAL_LOOK_Y, 0))
+      const seq = [
+        ...stops.map((w) => ({ ...w, kind: 'read', tv: 5, hd: 5 })),
+        { kind: 'wide', P: endLook0, B: UP, tv: 6.5, hd: 5 }, // pull all the way out, hold for the message
+        ...fast.map((w, i) => ({ ...w, kind: 'fast', B: UP, tv: 1.5, hd: 0.2, shine: (i + 1) / fast.length })),
+      ]
+      seq.forEach((w) => {
         const pp = pos[pos.length - 1], pl = look[look.length - 1], pu = up[up.length - 1]
+        let p
+        if (w.kind === 'read') {
+          const dist = THREE.MathUtils.clamp(w.len / (1.4 * tf * (aspect > 1.1 ? 0.55 : 0.8)), 0.5, 3)
+          p = w.P.clone().addScaledVector(w.out, dist)
+        } else if (w.kind === 'wide') {
+          const dir = pp.clone().sub(head).setY(0)
+          if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0)
+          p = head.clone().addScaledVector(dir.normalize(), R0 * 1.1).add(new THREE.Vector3(0, 3.4, 0))
+        } else {
+          const dist = (w.E / Math.tan((camera.fov * Math.PI) / 360)) * 1.1 / Math.sqrt(Math.min(1, aspect))
+          p = w.P.clone().addScaledVector(w.out, dist)
+        }
         const mid = pp.clone().add(p).multiplyScalar(0.5)
         const away = mid.clone().sub(head).setY(0)
         if (away.lengthSq() < 1e-4) away.set(1, 0, 0)
-        mid.addScaledVector(away.normalize(), 2.2)
+        mid.addScaledVector(away.normalize(), w.kind === 'fast' ? 1.4 : 2.2)
         if (pos.length === 1 && camMotion.ok && camMotion.v.length() > 0.2) mid.copy(pp).addScaledVector(camMotion.v, 1.6) // carry on the free orbit's motion
         pos.push(mid, p)
         look.push(pl.clone().add(w.P).multiplyScalar(0.5), w.P.clone())
@@ -126,30 +167,36 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
       pos.push(pos[pos.length - 1].clone().add(head.clone().add(endOff)).multiplyScalar(0.5).add(new THREE.Vector3(0, 1.5, 0)), head.clone().add(endOff))
       look.push(look[look.length - 1].clone().add(endLook).multiplyScalar(0.5), endLook)
       up.push(UP.clone(), UP.clone())
-      s.current = { sh: 0, stops, k: 0, t: 0, shown: false, hi: 0, orbit: 0, ended: false, pos: catmull(pos), look: catmull(look), ups: up, n: pos.length, endOff, endLook }
+      s.current = { sh: 0, seq, NS: seq.length, litT: new Float32Array(32), litV: new Float32Array(32), shineT: 0, fastOn: false, msgOn: false, lit: false, stops, k: 0, t: 0, shown: false, hi: 0, orbit: 0, ended: false, pos: catmull(pos), look: catmull(look), ups: up, n: pos.length, endOff, endLook }
     }
     const c = s.current
-    if (skip && c.k < STOPS) {
-      c.k = STOPS
+    if (skip && c.k < c.NS) {
+      c.k = c.NS
       c.t = LAST
       c.shown = false
       onWord(null)
-      if (!c.ended) { c.ended = true; onEnd() }
+      if (!c.ended) { c.ended = true; onEnd(); for (let g = 1; g < 32; g++) c.litT[g] = g >= 11 ? 0.6 : 1; c.shineT = 1 }
     }
     const maxF = c.n - 1
     let f, atEnd = false
-    if (c.k < STOPS) {
+    const st = c.seq[c.k]
+    if (c.k < c.NS) {
       const a = c.k === 0 ? 0 : 2 * c.k + 0.06, b = 2 * c.k + 2
       c.t += d
-      if (c.t < TRAVEL) f = a + (b - a) * (c.k === 0 && camMotion.ok ? 1 - Math.pow(1 - c.t / TRAVEL, 2) : ease(c.t / TRAVEL))
+      if (c.t < st.tv) f = a + (b - a) * (c.k === 0 && camMotion.ok ? 1 - Math.pow(1 - c.t / st.tv, 2) : ease(c.t / st.tv))
       else {
-        const hp = Math.min(1, (c.t - TRAVEL) / HOLD)
+        const hp = Math.min(1, (c.t - st.tv) / st.hd)
         f = b + 0.06 * hp
-        if (c.t > TRAVEL + HOLD) { onWord(null); c.shown = false; c.k++; c.t = 0 }
+        if (c.t > st.tv + st.hd) { if (st.kind === 'read') onWord(null); c.shown = false; c.lit = false; c.k++; c.t = 0 }
+      }
+      if (st.kind === 'wide' && !c.msgOn && c.t > st.tv * 0.7) { c.msgOn = true; onPhase('msg') } // the nice message, while we are fully zoomed out
+      if (st.kind === 'fast') {
+        if (!c.fastOn) { c.fastOn = true; onPhase('fast') }
+        if (!c.lit && c.t > st.tv * 0.3) { c.lit = true; c.litT[st.g] = st.strength; c.shineT = st.shine } // the whole petal glows violet as we arrive
       }
     } else {
-      const a = 2 * STOPS + 0.06
-      if (c.t === 0 && !c.ended) { c.ended = true; onEnd() }
+      const a = 2 * c.NS + 0.06
+      if (c.t === 0 && !c.ended) { c.ended = true; onEnd(); for (let g = 1; g < 32; g++) c.litT[g] = Math.max(c.litT[g], g >= 11 ? 0.6 : 1); c.shineT = 1 } // everything glows for the finish
       c.t += d
       // the revolve + sway start together with the final message (easing in over ~2.5s), not after the pull-back
       const ramp = Math.min(1, c.t / 2.5), rs = ramp * ramp * (3 - 2 * ramp)
@@ -163,11 +210,13 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
       atEnd = p >= 1
     }
     // card + red highlight appear just before the camera lands and stay through the whole hold
-    if (c.k < STOPS && !c.shown && c.t > TRAVEL * 0.8) {
+    if (c.k < c.NS && st.kind === 'read' && !c.shown && c.t > st.tv * 0.8) {
       c.shown = true
       uniforms.uHiPos.value.copy(c.stops[c.k].P)
       onWord(c.stops[c.k].ph)
     }
+    for (let g = 1; g < 32; g++) { c.litV[g] += (c.litT[g] - c.litV[g]) * Math.min(1, d * 2.4); uniforms.uLitG.value[g] = c.litV[g] }
+    uniforms.uShine.value += (c.shineT - uniforms.uShine.value) * Math.min(1, d * 1.2)
     uniforms.uHiAmt.value += ((c.shown || ui.current.lit ? 1 : 0) - uniforms.uHiAmt.value) * Math.min(1, d * 4)
 
     ui.current.on = atEnd
@@ -180,7 +229,7 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
         const tm = uniforms.uTime.value, sw = uniforms.uSway.value, bob = uniforms.uBob.value
         const A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1)
         const proj = (v) => { const q = v.clone().project(camera); return [(q.x * 0.5 + 0.5) * W + r.left, (-q.y * 0.5 + 0.5) * H + r.top, q.z] }
-        let best = null, bestD = 1e9
+        let best = null, bestD = 1e9, near = null, nearD = 1e9
         for (const w of words) {
           const ps = w.pose[1], s = w.sway * sw
           A.copy(ps.P)
@@ -195,7 +244,9 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
           const k = Math.max(0, Math.min(1, ((tp.x - p1[0]) * dx + (tp.y - p1[1]) * dy) / l2))
           const dd = Math.hypot(tp.x - (p1[0] + dx * k), tp.y - (p1[1] + dy * k))
           if (dd <= tol && dist < bestD) { bestD = dist; best = w } // the front-most sentence under her finger
+          else if (dd < 90 && dd < nearD) { nearD = dd; near = w } // otherwise the closest one, so a tap anywhere on the flower lands
         }
+        if (!best && near) best = near
         if (best) { u.lit = { t: 0 }; uniforms.uHiPos.value.copy(best.pose[1].P); onWord(best.ph); buzz(14) }
         else if (u.lit) { u.lit = null; onWord(null) }
       }
@@ -236,7 +287,7 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
       if (ax.lengthSq() < 1e-8) ax.set(1, 0, 0).cross(u0)
       upV.applyAxisAngle(ax.normalize(), ang * ease(fr))
     }
-    if (c.k >= STOPS && c.orbit > 0) { // revolve the whole pull-back path around the flower
+    if (c.k >= c.NS && c.orbit > 0) { // revolve the whole pull-back path around the flower
       camera.position.sub(head).applyAxisAngle(UP, c.orbit).add(head)
       target.sub(head).applyAxisAngle(UP, c.orbit).add(head)
       upV.applyAxisAngle(UP, c.orbit)
@@ -247,7 +298,7 @@ export default function Tour({ words = [], stops, head, uniforms, onWord, onEnd,
     camera.up.copy(screenUp.normalize())
     camera.lookAt(target)
     // keep the sentence left of centre on wide screens, clear of the card on the right
-    c.sh += ((aspect > 1.1 && c.k < STOPS ? 1 : 0) - c.sh) * Math.min(1, d * 0.9) // eased in, so the flower never jumps sideways
+    c.sh += ((aspect > 1.1 && c.k < c.NS && st.kind === 'read' ? 1 : 0) - c.sh) * Math.min(1, d * 0.9) // eased in, so the flower never jumps sideways
     if (c.sh > 0.001) {
       const vis = 2 * Math.tan((camera.fov * Math.PI) / 360) * aspect * camera.position.distanceTo(target)
       camera.translateX(0.17 * vis * c.sh)

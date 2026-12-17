@@ -70,7 +70,7 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
         t0: 0.004, t1: 0.995, fill: 1.25, maxH: 0.14,
         decorate: (w) => {
           const c = lerpColor(PAL.stem, w.tc + (rnd() - 0.5) * 0.18).multiplyScalar(L.c * (1 - 0.45 * smooth(w.tc, 0.85, 1)))
-          Object.assign(w, { comp: COMP.STEM, color: c, delay: w.tc, hinge: w.pose[1].P.clone(), sway: sway(w.pose[1].P) })
+          Object.assign(w, { comp: COMP.STEM, color: c, delay: w.tc, hinge: w.pose[1].P.clone(), sway: sway(w.pose[1].P), aux: 20 })
         },
       })
     }
@@ -120,7 +120,7 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
       if (kind === 'rib') c.multiplyScalar(1.1)
       Object.assign(w, {
         comp: COMP.LEAF, color: c, hinge, sway: sway(hinge),
-        delay: clamp(li * 0.14 + u * 0.5 + Math.abs(v) * 0.16 + rnd() * 0.08, 0, 1), open: li * 0.2,
+        delay: clamp(li * 0.14 + u * 0.5 + Math.abs(v) * 0.16 + rnd() * 0.08, 0, 1), open: li * 0.2, aux: 11 + li,
       })
     }
     layLine(ctx, { S, line: (t) => [t, 0], t0: 0.02, t1: 0.97, hScale: (t) => 0.035 + 0.045 * Math.sin(Math.PI * Math.min(1, t * 1.2)), decorate: deco('rib') })
@@ -182,7 +182,9 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
   }
 
   const TINTS = [new THREE.Color('#9e0f3e'), new THREE.Color('#c2187a'), new THREE.Color('#f7c8d2'), new THREE.Color('#f2d9bf')]
+  let petalN = 0
   function drawPetal(P, comp, palette, k, dBase, openDelay) {
+    const gid = ++petalN // 1..8: lets the finale light one whole petal at a time
     const S = petalGuide(P)
     // each petal gets its own nuance: raspberry, magenta, blush or ivory-champagne
     const tint = TINTS[Math.floor(rnd() * TINTS.length)], tintAmt = comp === COMP.PETAL ? 0.12 + rnd() * 0.22 : 0
@@ -209,7 +211,7 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
             const tone = 0.06 + u * 0.78 + Math.abs(v0) * 0.08 + (rnd() - 0.5) * 0.12
             const c = lerpColor(palette, tone)
             c.lerp(tint, tintAmt).multiplyScalar((0.85 + 0.15 * smooth(u, 0, 0.55)) * (sheet ? 0.55 : 1))
-            Object.assign(w, { comp, color: c, hinge, delay: clamp(dBase + u * 0.06 + rnd() * 0.04, 0, 1), open: openDelay, sway: 1, aux: k })
+            Object.assign(w, { comp, color: c, hinge, delay: clamp(dBase + u * 0.06 + rnd() * 0.04, 0, 1), open: openDelay, sway: 1, aux: gid })
           },
         })
       }
@@ -220,7 +222,7 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
         S, line: (t) => [t, side * 0.975], t0: 0.04, t1: 0.995, hScale: () => (comp === COMP.SEPAL ? 0.04 : 0.032 + 0.03 * k), gap: 0.1,
         decorate: (w) => {
           const c = comp === COMP.SEPAL ? lerpColor(PAL.sepal, 0.9) : lerpColor(PAL.edge, rnd() * 0.7 + 0.3 * w.tc).lerp(tint, tintAmt).multiplyScalar(0.62 + 0.18 * k)
-          Object.assign(w, { comp, color: c, hinge, delay: clamp(dBase + 0.03 + w.tc * 0.05, 0, 1), open: openDelay, sway: 1, aux: k })
+          Object.assign(w, { comp, color: c, hinge, delay: clamp(dBase + 0.03 + w.tc * 0.05, 0, 1), open: openDelay, sway: 1, aux: gid })
         },
       })
     }
@@ -243,7 +245,7 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
     const reach = pistil ? 0.1 : 0.8, H = pistil ? 2.6 : 2.15
     const S = (t, o, pose) => toWorld(v3(Math.cos(th) * reach * t * t - Math.sin(th) * o, H * t, Math.sin(th) * reach * t * t + Math.cos(th) * o).multiplyScalar(pose ? 1.18 : 0.8))
     const paint = (hex) => (w) => Object.assign(w, {
-      comp: COMP.CENTRE, color: new THREE.Color(hex), hinge: w.pose[1].P.clone(), delay: 0.86 + w.tc * 0.08, sway: 1,
+      comp: COMP.CENTRE, color: new THREE.Color(hex), hinge: w.pose[1].P.clone(), delay: 0.86 + w.tc * 0.08, sway: 1, aux: 21,
     })
     for (const o of [-0.012, 0.012]) layLine(ctx, { S, line: (t) => [t, o], t0: 0.02, t1: 1, hScale: () => 0.03, decorate: paint('#cfe3a0') })
     for (const o of [-0.04, 0, 0.04]) {
@@ -254,6 +256,6 @@ export function buildFlower(entries, { seed = 11, density = 1 } = {}) {
 
   const attributes = pack(ctx.out, rnd)
   const langs = new Set(ctx.out.map((w) => w.ph.lang))
-  const words = ctx.out.map((w) => ({ ph: w.ph, h: w.h, pose: w.pose, comp: w.comp, sway: w.sway ?? 0 }))
+  const words = ctx.out.map((w) => ({ ph: w.ph, h: w.h, pose: w.pose, comp: w.comp, sway: w.sway ?? 0, aux: w.aux ?? 0 }))
   return { words, attributes, count: ctx.out.length, languages: langs.size, headBase }
 }

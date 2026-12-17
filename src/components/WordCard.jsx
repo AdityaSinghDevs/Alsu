@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { TRANSLATIONS } from '../content'
 
-export default function WordCard({ ph, atlas }) {
+export default function WordCard({ ph, atlas, top = false }) {
   const ref = useRef()
   useEffect(() => {
     const [u0, v0, u1, v1] = ph.uv, { width: W, height: H } = atlas
@@ -12,7 +12,7 @@ export default function WordCard({ ph, atlas }) {
   }, [ph, atlas])
   const ours = ph.lang === 'us'
   return (
-    <div className="card" key={ph.text}>
+    <div className={'card' + (top ? ' top' : '')} key={ph.text}>
       <canvas ref={ref} aria-label={ph.text} />
       <p className="lang"><i />{ours ? 'Our language' : ph.lang}</p>
       <p className="eng">{ours ? TRANSLATIONS[ph.text] || ph.text : 'I love you'}</p>

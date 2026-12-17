@@ -8,7 +8,7 @@ import WordCard from './components/WordCard'
 import Experience from './components/Experience'
 import code1 from './utils/petalCoordinates.js?raw'
 import code2 from './shaders/wordShaders.js?raw'
-import { MUSIC_HOLD_MIN, MUSIC_HOLD_MAX, LINES, BLOOM, FINAL, BRIDGE } from './content'
+import { MUSIC_HOLD_MIN, MUSIC_HOLD_MAX, LINES, BLOOM, FINAL, BRIDGE, HOLD_SECS, INTERLUDE } from './content'
 import { QUIZ } from './quiz'
 import { HOME, TITLE } from './home'
 import { rich } from './utils/rich'
@@ -60,7 +60,7 @@ function Hold({ ready, onDone }) {
     const tick = (now) => {
       const dt = (now - last) / 1000
       last = now
-      v = Math.max(0, Math.min(1, v + (down.current ? dt / 5 : -dt / 3)))
+      v = Math.max(0, Math.min(1, v + (down.current ? dt / HOLD_SECS : -dt / 3)))
       setP(v)
       pRef.current = v
       if (down.current && now > beat && v < 1) { buzz([26, 60, 34]); beat = now + 920 - 560 * v } // heartbeat that quickens as the seed grows
@@ -244,6 +244,8 @@ function Bloom({ data }) {
   const [bridged, setBridged] = useState(false)
   const [noteOn, setNoteOn] = useState(true)
   const [word, setWord] = useState(null)
+  const [msg, setMsg] = useState(null)
+  const onPhase = (p) => { if (p === 'msg') setMsg('in'); else if (p === 'fast') { setMsg('out'); setTimeout(() => setMsg(null), 1800) } }
   const [skipTour, setSkipTour] = useState(false)
   useEffect(() => {
     if (!tour) return
@@ -285,19 +287,20 @@ function Bloom({ data }) {
   return (
     <div className="stage" onPointerDown={() => { if (tour) setSkipTour(true) }}>
       <Canvas dpr={[1, 2]} gl={{ antialias: false }} camera={{ fov: 38, near: 0.05, far: 250, position: [3, 2, 4] }}>
-        <Experience atlas={data.atlas} flower={data.flower} playId={0} tour={tour} skipTour={skipTour} onWord={setWord} onEnd={() => setEnded(true)} />
+        <Experience atlas={data.atlas} flower={data.flower} playId={0} tour={tour} skipTour={skipTour} onWord={setWord} onPhase={onPhase} onEnd={() => setEnded(true)} />
       </Canvas>
       <CodeTyper text={code1 + code2} done={done} />
       <div className="glow" />
       {!tour && <Counter total={data.flower.count} langs={languages.length} />}
-      {word && <WordCard ph={word} atlas={data.atlas.canvas} />}
+      {word && <WordCard ph={word} atlas={data.atlas.canvas} top={ended} />}
+      {msg && <div className={'mid script' + (msg === 'out' ? ' out' : '')}>{INTERLUDE.map((l, i) => <p key={l} style={{ animationDelay: 0.3 + i * 1.6 + 's' }}>{rich(l)}</p>)}</div>}
       {done && noteOn && !new URLSearchParams(location.search).has('tour') && (
         <div className={'note' + (tour ? ' out' : '')}>
           {bridge ? <Typed key="bridge" parts={[BRIDGE]} onDone={() => setBridged(true)} /> : <><Typed parts={BLOOM[0]} onDone={() => setTyped(true)} />{typed && <p>{rich(BLOOM[1])}</p>}</>}
         </div>
       )}
       {ended && <div className="final script">{FINAL.map((l, i) => <p key={l} style={{ animationDelay: 1 + i * 1.8 + 's' }}>{rich(l)}</p>)}</div>}
-      {ended && <p className="touchHint">tap a sentence · drag to turn · pinch to zoom</p>}
+      {ended && !word && <div className="touchHint"><p>Tap anywhere on the flower, as many times as you like, to read everything I wrote for you.</p><small>drag to turn · pinch to zoom</small></div>}
     </div>
   )
 }

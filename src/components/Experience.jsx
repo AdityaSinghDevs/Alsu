@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import TypographyFlower from './TypographyFlower'
 import ReflectiveFloor from './ReflectiveFloor'
 import ParticleSystem from './ParticleSystem'
-import Tour, { pickStops } from './Tour'
+import Tour, { pickStops, pickFast } from './Tour'
 import CameraController from './CameraController'
 import { createGrowthTimeline } from '../animations/growthTimeline'
 import { STEM } from '../utils/petalCoordinates'
@@ -21,14 +21,14 @@ function Lighting() {
   )
 }
 
-export default function Experience({ atlas, flower, playId, tour, onWord, onEnd, skipTour = false }) {
+export default function Experience({ atlas, flower, playId, tour, onWord, onPhase, onEnd, skipTour = false }) {
   const [free, setFree] = useState(false)
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 }, uGrow: { value: 0 }, uAssemble: { value: 0 }, uBudScale: { value: 0.16 },
       uBloom: { value: 0 }, uLeaf: { value: 0 }, uLeafOpen: { value: 0 }, uSway: { value: 0 }, uBob: { value: 0 }, uDust: { value: 0 },
       uB0: { value: STEM.P0 }, uB1: { value: STEM.P1 }, uB2: { value: STEM.P2 }, uB3: { value: STEM.P3 },
-      uHeadBase: { value: flower.headBase }, uHiPos: { value: new THREE.Vector3(1e5, 0, 0) }, uHiAmt: { value: 0 },
+      uHeadBase: { value: flower.headBase }, uHiPos: { value: new THREE.Vector3(1e5, 0, 0) }, uHiAmt: { value: 0 }, uLitG: { value: new Float32Array(32) }, uShine: { value: 0 },
     }),
     [flower]
   )
@@ -36,6 +36,8 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onEnd,
   const tourHead = useMemo(() => flower.headBase.clone().add(new THREE.Vector3(-0.8, 1.4, -0.5)), [flower])
 
   const stops = useMemo(() => pickStops(flower.words, tourHead), [flower, tourHead]) // picked early so the tour start doesn't hitch
+
+  const fast = useMemo(() => pickFast(flower.words, tourHead), [flower, tourHead])
 
   useLayoutEffect(() => {
     setFree(false)
@@ -63,7 +65,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onEnd,
       <ParticleSystem uniforms={uniforms} />
       <ReflectiveFloor />
       <CameraController cam={cam} uniforms={uniforms} free={free} tour={tour} />
-      {tour && <Tour words={flower.words} stops={stops} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
+      {tour && <Tour words={flower.words} stops={stops} fast={fast} onPhase={onPhase} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
       <EffectComposer multisampling={4}>
         <Bloom mipmapBlur luminanceThreshold={0.86} luminanceSmoothing={0.2} intensity={0.35} radius={0.6} />
         <Vignette eskil={false} offset={0.3} darkness={0.6} />

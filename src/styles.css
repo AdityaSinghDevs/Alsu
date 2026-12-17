@@ -112,3 +112,10 @@ button:hover { border-color: rgba(240,138,176,.7); }
 .overlay .pane { position: relative; z-index: 1; }
 .final { bottom: max(14%, 124px); }
 .touchHint { bottom: calc(max(9%, 84px) + env(safe-area-inset-bottom, 0px)); letter-spacing: .14em; font-size: 10px; padding: 0 16px; }
+.touchHint { top: calc(8% + env(safe-area-inset-top, 0px)); bottom: auto; padding: 0 28px; letter-spacing: normal; text-transform: none; font-size: inherit; color: #f4b8c9; text-shadow: 0 0 12px #000; animation: in 2.5s 8s backwards; }
+.touchHint p { margin: 0 auto; max-width: 440px; font: italic 400 clamp(18px, 4.8vw, 22px)/1.5 'Cormorant Garamond', Georgia, serif; }
+.touchHint small { display: block; margin-top: 10px; font: 300 10px Jost, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: rgba(255,190,210,.55); }
+.mid { position: absolute; left: 0; right: 0; top: 14%; margin: 0 auto; max-width: 560px; padding: 0 24px; text-align: center; pointer-events: none; text-shadow: 0 0 14px #000; font-size: clamp(24px, 6vw, 36px); transition: opacity 1.6s; }
+.mid p { margin: 0; animation: in 2.4s backwards; }
+.mid.out { opacity: 0; }
+@media (max-width: 700px) { .card.top { top: calc(14px + env(safe-area-inset-top, 0px)); bottom: auto; } }
