@@ -28,4 +28,7 @@ export const BRIDGE = '...and for the 117 ways of saying what I wanna say...'
 export const VOICE = '/voice.mp3' // her voice note, plays with the final message
 export const HOLD_SECS = 8 // how long she has to hold the first flower (seconds)
 // shown while the camera pulls all the way back, just before the fast violet finale
+// asked once the whole flower is lit and the camera revolves; her tap makes the flower fly apart into butterflies
+export const TAP_ASK = ['Every sentence is lit for you now.', 'Tap the flower, *jaanu*.']
+export const FRENZY_JUMPS = 16 // how many sentences the camera jumps between in the violet frenzy (10-20)
 export const INTERLUDE = ['Every petal says the same thing,', 'so let me light them all up for you.']

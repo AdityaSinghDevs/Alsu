@@ -8,7 +8,7 @@ import WordCard from './components/WordCard'
 import Experience from './components/Experience'
 import code1 from './utils/petalCoordinates.js?raw'
 import code2 from './shaders/wordShaders.js?raw'
-import { MUSIC_HOLD_MIN, MUSIC_HOLD_MAX, LINES, BLOOM, FINAL, BRIDGE, HOLD_SECS, INTERLUDE } from './content'
+import { MUSIC_HOLD_MIN, MUSIC_HOLD_MAX, LINES, BLOOM, FINAL, BRIDGE, HOLD_SECS, INTERLUDE, TAP_ASK, TRANSLATIONS } from './content'
 import { QUIZ } from './quiz'
 import { HOME, TITLE } from './home'
 import { rich } from './utils/rich'
@@ -235,18 +235,27 @@ function Counter({ total, langs, secs = 27 }) {
   return <div className="counter"><div><span className="counter-value">{v[0]}/{total}</span> <small>sentences</small></div><div><span className="counter-value">{v[1]}/{langs}</span> <small>languages</small></div></div>
 }
 
-function Bloom({ data }) {
+function Bloom({ data, instant = false }) {
+  const quick = instant || new URLSearchParams(location.search).has('tour')
   const [typed, setTyped] = useState(false)
   const [ended, setEnded] = useState(false)
-  const [done, setDone] = useState(false)
-  const [tour, setTour] = useState(false)
+  const [done, setDone] = useState(instant)
+  const [tour, setTour] = useState(instant)
+  const [flash, setFlash] = useState(null)
+  const [ask, setAsk] = useState(null)
   const [bridge, setBridge] = useState(false)
   const [bridged, setBridged] = useState(false)
   const [noteOn, setNoteOn] = useState(true)
   const [word, setWord] = useState(null)
   const [msg, setMsg] = useState(null)
-  const onPhase = (p) => { if (p === 'msg') setMsg('in'); else if (p === 'fast') { setMsg('out'); setTimeout(() => setMsg(null), 1800) } }
-  const [skipTour, setSkipTour] = useState(false)
+  const onPhase = (p) => {
+    if (p === 'msg') setMsg('in')
+    else if (p === 'fast') { setMsg('out'); setTimeout(() => setMsg(null), 1800) }
+    else if (p === 'tap') setAsk('in')
+    else if (p === 'scatter') { setAsk('out'); setTimeout(() => setAsk(null), 1800) }
+    else if (p === 'skip') { setMsg(null); setAsk(null) }
+  }
+  const [skipTour, setSkipTour] = useState(instant)
   useEffect(() => {
     if (!tour) return
     const onKeyDown = (event) => {
@@ -257,7 +266,7 @@ function Bloom({ data }) {
   }, [tour])
   useEffect(() => {
     if (!done) return
-    if (new URLSearchParams(location.search).has('tour')) { const t = setTimeout(() => setTour(true), 500); return () => clearTimeout(t) }
+    if (quick) { const t = setTimeout(() => setTour(true), 500); return () => clearTimeout(t) }
   }, [done])
   useEffect(() => { // lily message -> time to read -> typed bridge line -> tour starts
     if (!typed) return
@@ -280,21 +289,23 @@ function Bloom({ data }) {
     return () => clearTimeout(t)
   }, [ended])
   useEffect(() => {
-    setVolume(1, 8)
-    const t = setTimeout(() => setDone(true), new URLSearchParams(location.search).has('tour') ? 100 : 27000)
+    setVolume(1, instant ? 2 : 8)
+    const t = setTimeout(() => setDone(true), quick ? 100 : 27000)
     return () => clearTimeout(t)
   }, [])
   return (
-    <div className="stage" onPointerDown={() => { if (tour) setSkipTour(true) }}>
+    <div className="stage">
       <Canvas dpr={[1, 2]} gl={{ antialias: false }} camera={{ fov: 38, near: 0.05, far: 250, position: [3, 2, 4] }}>
-        <Experience atlas={data.atlas} flower={data.flower} playId={0} tour={tour} skipTour={skipTour} onWord={setWord} onPhase={onPhase} onEnd={() => setEnded(true)} />
+        <Experience atlas={data.atlas} flower={data.flower} playId={0} tour={tour} skipTour={skipTour} instant={instant} onWord={setWord} onFlash={setFlash} onPhase={onPhase} onEnd={() => setEnded(true)} />
       </Canvas>
       <CodeTyper text={code1 + code2} done={done} />
       <div className="glow" />
       {!tour && <Counter total={data.flower.count} langs={languages.length} />}
       {word && <WordCard ph={word} atlas={data.atlas.canvas} top={ended} />}
       {msg && <div className={'mid script' + (msg === 'out' ? ' out' : '')}>{INTERLUDE.map((l, i) => <p key={l} style={{ animationDelay: 0.3 + i * 1.6 + 's' }}>{rich(l)}</p>)}</div>}
-      {done && noteOn && !new URLSearchParams(location.search).has('tour') && (
+      {flash && <div className="flash" key={flash.k}><small>{flash.ph.lang === 'us' ? 'ours' : flash.ph.lang}</small><i>{flash.ph.lang === 'us' ? TRANSLATIONS[flash.ph.text] || flash.ph.text : 'I love you'}</i></div>}
+      {ask && <div className={'mid script' + (ask === 'out' ? ' out' : '')}>{TAP_ASK.map((l, i) => <p key={l} style={{ animationDelay: 0.3 + i * 1.6 + 's' }}>{rich(l)}</p>)}</div>}
+      {done && noteOn && !quick && (
         <div className={'note' + (tour ? ' out' : '')}>
           {bridge ? <Typed key="bridge" parts={[BRIDGE]} onDone={() => setBridged(true)} /> : <><Typed parts={BLOOM[0]} onDone={() => setTyped(true)} />{typed && <p>{rich(BLOOM[1])}</p>}</>}
         </div>
@@ -312,11 +323,25 @@ export default function App() {
   const [solved, setSolved] = useState(seedOnly ? QUIZ.length : 0)
   const [unlocked, setUnlocked] = useState(seedOnly)
   const [prog, setProg] = useState(0)
+  const [jump, setJump] = useState(0) // secret: 5 quick taps in the top-left corner skip to the end
   const [caught, setCaught] = useState(() => new Set())
   const mainRef = useRef(null)
   const goLast = () => setTimeout(() => mainRef.current?.lastElementChild?.scrollIntoView({ behavior: 'smooth' }), 150)
   useEffect(() => { if (!seedOnly && unlocked && solved < QUIZ.length) goLast() }, [solved, unlocked, caught])
   useEffect(() => { prepare().then((d) => { setData(d); if (new URLSearchParams(location.search).has('tour')) setBloom(true) }) }, [])
+  useEffect(() => {
+    let taps = []
+    const on = (e) => {
+      const now = performance.now()
+      if (e.clientX > 64 || e.clientY > 64) { taps = []; return }
+      taps = taps.filter((t) => now - t < 2500)
+      taps.push(now)
+      if (taps.length >= 5) { taps = []; startMusic(); setJump((j) => j + 1) }
+    }
+    window.addEventListener('pointerdown', on, true)
+    return () => window.removeEventListener('pointerdown', on, true)
+  }, [])
+  useEffect(() => { if (jump && data) setBloom(true) }, [jump, data])
   const C = HOME.considered, L = HOME.languages
   const ticks = useMemo(() => { const t = languages.filter((l) => l.font === 'latin').map((l) => l.text); return [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] }, [])
   const bb = (i) => HOME.bunnyBefore.includes(i + 1)
@@ -329,7 +354,7 @@ export default function App() {
   return (
     <>
       <div className="sky">{stars.map((s, i) => <i key={i} style={s} />)}</div>
-      {bloom ? <Bloom data={data} /> : (
+      {bloom ? <Bloom key={jump} data={data} instant={jump > 0} /> : (
         <div className="frame">
           <div className="chrome"><i style={{ background: '#ff5f57' }} /><i style={{ background: '#febc2e' }} /><i style={{ background: '#28c840' }} /><span>{TITLE}</span><b style={{ width: prog * 100 + '%' }} /></div>
           <main ref={mainRef} onScroll={(e) => setProg(e.target.scrollTop / Math.max(1, e.target.scrollHeight - e.target.clientHeight))}>

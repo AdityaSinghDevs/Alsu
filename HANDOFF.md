@@ -12,3 +12,5 @@ Done (v5): FIXED tour desync (stops re-randomised on re-render; now frozen in re
 Not yet checked: visual look of the lily and flow on a real phone, song playback, tour framing on real screens.
 Next: tune lily from user's screenshots, fill src/content.js, host it (e.g. Netlify drop of dist/).
 Run: npm install && npm run dev | npm run build (hosting) | npm run build:single (one HTML in dist-single/)
+
+Done (v22): secret jump = 5 quick taps in the top-left corner (any page) -> finished flower + final message + voice (App.jsx, `jump`). Tap-to-skip during the tour removed. Finale now: wide hold + interlude -> FRENZY (16 hard-cut jumps, FRENZY_JUMPS in content.js, each sentence lights violet and stays lit, subtle caption .flash) -> whole flower violet + pull-back/revolve -> TAP_ASK -> her tap: sentences fly off as butterflies circling the stem (uDis in wordShaders.js; SCATTER/FLUTTER/RETURN seconds in Tour.jsx) and return to pink/green -> FINAL message -> voice.

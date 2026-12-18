@@ -5,10 +5,11 @@ import * as THREE from 'three'
 import TypographyFlower from './TypographyFlower'
 import ReflectiveFloor from './ReflectiveFloor'
 import ParticleSystem from './ParticleSystem'
-import Tour, { pickStops, pickFast } from './Tour'
+import Tour, { pickStops, pickFrenzy } from './Tour'
 import CameraController from './CameraController'
 import { createGrowthTimeline } from '../animations/growthTimeline'
 import { STEM } from '../utils/petalCoordinates'
+import { FRENZY_JUMPS } from '../content'
 
 function Lighting() {
   // lights for the glossy floor; the sentences carry their own pink key / champagne rim in-shader
@@ -21,7 +22,7 @@ function Lighting() {
   )
 }
 
-export default function Experience({ atlas, flower, playId, tour, onWord, onPhase, onEnd, skipTour = false }) {
+export default function Experience({ atlas, flower, playId, tour, onWord, onPhase, onEnd, onFlash, skipTour = false, instant = false }) {
   const [free, setFree] = useState(false)
   const uniforms = useMemo(
     () => ({
@@ -29,6 +30,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onPhas
       uBloom: { value: 0 }, uLeaf: { value: 0 }, uLeafOpen: { value: 0 }, uSway: { value: 0 }, uBob: { value: 0 }, uDust: { value: 0 },
       uB0: { value: STEM.P0 }, uB1: { value: STEM.P1 }, uB2: { value: STEM.P2 }, uB3: { value: STEM.P3 },
       uHeadBase: { value: flower.headBase }, uHiPos: { value: new THREE.Vector3(1e5, 0, 0) }, uHiAmt: { value: 0 }, uLitG: { value: new Float32Array(32) }, uShine: { value: 0 },
+      uDis: { value: 0 }, uFrN: { value: 0 }, uFr: { value: Array.from({ length: 20 }, () => new THREE.Vector3(1e5, 0, 0)) },
     }),
     [flower]
   )
@@ -37,7 +39,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onPhas
 
   const stops = useMemo(() => pickStops(flower.words, tourHead), [flower, tourHead]) // picked early so the tour start doesn't hitch
 
-  const fast = useMemo(() => pickFast(flower.words, tourHead), [flower, tourHead])
+  const frenzy = useMemo(() => pickFrenzy(flower.words, tourHead, Math.max(10, Math.min(20, FRENZY_JUMPS))), [flower, tourHead])
 
   useLayoutEffect(() => {
     setFree(false)
@@ -45,6 +47,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onPhas
     // dev helpers: ?seek=12 jumps into the growth, &pause freezes it there
     const q = new URLSearchParams(window.location.search)
     const seek = Number(q.get('seek'))
+    if (instant) tl.progress(1) // secret jump: the flower is already fully grown
     if (seek && playId === 0) {
       tl.seek(seek)
       if (q.has('pause')) tl.pause()
@@ -65,7 +68,7 @@ export default function Experience({ atlas, flower, playId, tour, onWord, onPhas
       <ParticleSystem uniforms={uniforms} />
       <ReflectiveFloor />
       <CameraController cam={cam} uniforms={uniforms} free={free} tour={tour} />
-      {tour && <Tour words={flower.words} stops={stops} fast={fast} onPhase={onPhase} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
+      {tour && <Tour words={flower.words} stops={stops} frenzy={frenzy} onFlash={onFlash} onPhase={onPhase} head={tourHead} uniforms={uniforms} onWord={onWord} onEnd={onEnd} skip={skipTour} />}
       <EffectComposer multisampling={4}>
         <Bloom mipmapBlur luminanceThreshold={0.86} luminanceSmoothing={0.2} intensity={0.35} radius={0.6} />
         <Vignette eskil={false} offset={0.3} darkness={0.6} />

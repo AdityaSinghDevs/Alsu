@@ -6,7 +6,7 @@ import { camMotion } from './CameraController'
 import { buzz } from '../haptic'
 
 const STOPS = 10, LAST = 8
-const FAST_ORDER = [11, 12, 13, 1, 5, 3, 7, 2, 6, 4, 8, 21] // leaves first, then the petals hopping around the ring, then the heart of the flower
+const SCATTER = 4.5, FLUTTER = 9, RETURN = 5.5 // seconds: flower flies apart, butterflies circle the stem, they fly home
 const UP = new THREE.Vector3(0, 1, 0)
 const ease = (x) => x * x * x * (x * (x * 6 - 15) + 10)
 const catmull = (pts) => new THREE.CatmullRomCurve3(pts, false, 'centripetal')
@@ -46,29 +46,38 @@ export function pickStops(words, head) {
   return stops
 }
 
-// the fast finale: one stop per whole petal / leaf, framed so the entire shape fills the view
-export function pickFast(words, head) {
-  const groups = new Map()
-  for (const w of words) if (w.aux > 0) { if (!groups.has(w.aux)) groups.set(w.aux, []); groups.get(w.aux).push(w) }
-  const out = []
-  for (const g of FAST_ORDER) {
-    const ws = groups.get(g)
-    if (!ws || ws.length < 5) continue
-    const C = new THREE.Vector3()
-    ws.forEach((w) => C.add(w.pose[1].P))
-    C.divideScalar(ws.length)
-    const dist = ws.map((w) => w.pose[1].P.distanceTo(C)).sort((a, b) => a - b)
-    const E = Math.max(0.9, dist[Math.floor(dist.length * 0.96)])
-    const o = C.clone().sub(head).setY(0)
-    if (o.lengthSq() < 0.05) o.set(0.7, 0, 0.7)
-    o.normalize().multiplyScalar(g === 21 ? 0.5 : 1).add(new THREE.Vector3(0, g === 21 ? 0.9 : 0.55, 0)).normalize()
-    out.push({ P: C, out: o, E, g, strength: g >= 11 ? 0.6 : 1 })
+// the frenzy: sentences spread all around the petals and the heart (never leaves), shuffled so each jump lands far from the last
+export function pickFrenzy(words, head, n = 16) {
+  const NB = n - 2
+  const bins = Array.from({ length: NB }, () => [])
+  const centre = []
+  for (const w of words) {
+    if (w.comp === 2) { centre.push(w); continue }
+    if (w.comp !== 3 || w.h < 0.045) continue
+    const d = w.pose[1].P.clone().sub(head).setY(0)
+    const b = Math.min(NB - 1, Math.floor(((Math.atan2(d.z, d.x) + Math.PI) / (2 * Math.PI)) * NB))
+    bins[b].push({ w, r: d.length() })
   }
-  return out
+  const mk = (w) => {
+    const { P, N, len } = w.pose[1]
+    const out = N.clone()
+    if (w.comp === 2) out.copy(P).sub(head).setY(0).normalize().multiplyScalar(0.6).add(new THREE.Vector3(0, 0.9, 0)).normalize()
+    else if (out.y + 0.4 * out.dot(P.clone().sub(head).setY(0)) < 0) out.negate()
+    return { P: P.clone(), out, len, ph: w.ph }
+  }
+  const picks = []
+  for (const b of bins) { // the outermost sentences of each slice, so nothing is hidden behind another petal
+    if (!b.length) continue
+    b.sort((x, y) => y.r - x.r)
+    picks.push(mk(b[Math.floor(Math.random() * Math.max(1, b.length * 0.3))].w))
+  }
+  for (let i = picks.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [picks[i], picks[j]] = [picks[j], picks[i]] }
+  for (const at of [4, 10]) if (centre.length) picks.splice(Math.min(at, picks.length), 0, mk(centre[Math.floor(Math.random() * centre.length)]))
+  return picks.slice(0, 20)
 }
 
 // One continuous spline through every stop: no cuts, the camera never stops flowing between sentences.
-export default function Tour({ words = [], stops, fast = [], head, uniforms, onWord, onPhase = () => {}, onEnd, skip = false }) {
+export default function Tour({ words = [], stops, frenzy = [], head, uniforms, onWord, onFlash = () => {}, onPhase = () => {}, onEnd, skip = false }) {
   const { camera, size, gl } = useThree()
   const s = useRef(null)
   // after the tour she can hold the flower: drag = turn, pinch/scroll = zoom toward the fingers; letting go eases everything back
@@ -133,7 +142,6 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
       const seq = [
         ...stops.map((w) => ({ ...w, kind: 'read', tv: 5, hd: 5 })),
         { kind: 'wide', P: endLook0, B: UP, tv: 6.5, hd: 5 }, // pull all the way out, hold for the message
-        ...fast.map((w, i) => ({ ...w, kind: 'fast', B: UP, tv: 1.5, hd: 0.2, shine: (i + 1) / fast.length })),
       ]
       seq.forEach((w) => {
         const pp = pos[pos.length - 1], pl = look[look.length - 1], pu = up[up.length - 1]
@@ -145,14 +153,11 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
           const dir = pp.clone().sub(head).setY(0)
           if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0)
           p = head.clone().addScaledVector(dir.normalize(), R0 * 1.1).add(new THREE.Vector3(0, 3.4, 0))
-        } else {
-          const dist = (w.E / Math.tan((camera.fov * Math.PI) / 360)) * 1.1 / Math.sqrt(Math.min(1, aspect))
-          p = w.P.clone().addScaledVector(w.out, dist)
         }
         const mid = pp.clone().add(p).multiplyScalar(0.5)
         const away = mid.clone().sub(head).setY(0)
         if (away.lengthSq() < 1e-4) away.set(1, 0, 0)
-        mid.addScaledVector(away.normalize(), w.kind === 'fast' ? 1.4 : 2.2)
+        mid.addScaledVector(away.normalize(), 2.2)
         if (pos.length === 1 && camMotion.ok && camMotion.v.length() > 0.2) mid.copy(pp).addScaledVector(camMotion.v, 1.6) // carry on the free orbit's motion
         pos.push(mid, p)
         look.push(pl.clone().add(w.P).multiplyScalar(0.5), w.P.clone())
@@ -170,15 +175,15 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
       s.current = { sh: 0, seq, NS: seq.length, litT: new Float32Array(32), litV: new Float32Array(32), shineT: 0, fastOn: false, msgOn: false, lit: false, stops, k: 0, t: 0, shown: false, hi: 0, orbit: 0, ended: false, pos: catmull(pos), look: catmull(look), ups: up, n: pos.length, endOff, endLook }
     }
     const c = s.current
-    if (skip && c.k < c.NS) {
-      c.k = c.NS
-      c.t = LAST
-      c.shown = false
-      onWord(null)
-      if (!c.ended) { c.ended = true; onEnd(); for (let g = 1; g < 32; g++) c.litT[g] = g >= 11 ? 0.6 : 1; c.shineT = 1 }
+    if (skip && !c.ended && !c.disDone) { // jump straight to the finished, pink-and-green flower
+      Object.assign(c, { k: c.NS, t: LAST, fzDone: true, disDone: true, disOn: false, lit2: true, ended: true, shown: false })
+      onWord(null); onFlash(null); onPhase('skip')
+      c.litT.fill(0); c.shineT = 0
+      uniforms.uFrN.value = 0; uniforms.uDis.value = 0
+      onEnd()
     }
     const maxF = c.n - 1
-    let f, atEnd = false
+    let f, atEnd = false, fz = false
     const st = c.seq[c.k]
     if (c.k < c.NS) {
       const a = c.k === 0 ? 0 : 2 * c.k + 0.06, b = 2 * c.k + 2
@@ -190,13 +195,35 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
         if (c.t > st.tv + st.hd) { if (st.kind === 'read') onWord(null); c.shown = false; c.lit = false; c.k++; c.t = 0 }
       }
       if (st.kind === 'wide' && !c.msgOn && c.t > st.tv * 0.7) { c.msgOn = true; onPhase('msg') } // the nice message, while we are fully zoomed out
-      if (st.kind === 'fast') {
-        if (!c.fastOn) { c.fastOn = true; onPhase('fast') }
-        if (!c.lit && c.t > st.tv * 0.3) { c.lit = true; c.litT[st.g] = st.strength; c.shineT = st.shine } // the whole petal glows violet as we arrive
+    } else if (!c.fzDone) { // the frenzy: hard cuts from sentence to sentence, each one lighting up and staying lit
+      fz = true
+      const F = c.fz || (c.fz = { i: -1, t: 1e9, dur: 0, J: null })
+      if (!F.J) {
+        onPhase('fast'); onWord(null)
+        const tf = Math.tan((camera.fov * Math.PI) / 360) * aspect
+        F.J = frenzy.map((j) => ({ ...j, dist: THREE.MathUtils.clamp(j.len / (1.4 * tf * (aspect > 1.1 ? 0.55 : 0.8)), 0.5, 3) * 1.7, roll: (Math.random() - 0.5) * 0.35 }))
+      }
+      F.t += d
+      if (F.t >= F.dur) {
+        F.i++
+        if (F.i >= F.J.length) { c.fzDone = true; c.t = 0; onFlash(null) }
+        else {
+          const j = F.J[F.i]
+          F.t = 0; F.dur = 0.62 - 0.26 * (F.i / Math.max(1, F.J.length - 1)) // each jump a little faster
+          uniforms.uFr.value[F.i].copy(j.P); uniforms.uFrN.value = F.i + 1
+          onFlash({ ph: j.ph, k: F.i }); buzz(8)
+        }
+      }
+      if (!c.fzDone) {
+        const j = F.J[F.i], k = Math.min(1, F.t / F.dur), dir = new THREE.Vector3()
+        camera.position.copy(j.P).addScaledVector(j.out, j.dist * (1 - 0.14 * k))
+        dir.copy(j.P).sub(camera.position).normalize()
+        camera.up.copy(UP).applyAxisAngle(dir, j.roll)
+        camera.lookAt(j.P)
       }
     } else {
       const a = 2 * c.NS + 0.06
-      if (c.t === 0 && !c.ended) { c.ended = true; onEnd(); for (let g = 1; g < 32; g++) c.litT[g] = Math.max(c.litT[g], g >= 11 ? 0.6 : 1); c.shineT = 1 } // everything glows for the finish
+      if (c.t === 0 && !c.lit2) { c.lit2 = true; for (let g = 1; g < 32; g++) c.litT[g] = g >= 11 ? 0.6 : 1; c.shineT = 1 } // after the frenzy the whole flower lights up violet
       c.t += d
       // the revolve + sway start together with the final message (easing in over ~2.5s), not after the pull-back
       const ramp = Math.min(1, c.t / 2.5), rs = ramp * ramp * (3 - 2 * ramp)
@@ -219,11 +246,25 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
     uniforms.uShine.value += (c.shineT - uniforms.uShine.value) * Math.min(1, d * 1.2)
     uniforms.uHiAmt.value += ((c.shown || ui.current.lit ? 1 : 0) - uniforms.uHiAmt.value) * Math.min(1, d * 4)
 
+    if (fz) { ui.current.on = false; return }
     ui.current.on = atEnd
     if (atEnd) {
       const u = ui.current
+      if (!c.disOn && !c.disDone) { // revolving, fully lit: ask for a tap
+        if (!c.askOn) { c.askOn = true; onPhase('tap') }
+        if (u.tap) { // her tap: colour drains back to pink/green and the sentences fly off as butterflies
+          u.tap = null; c.disOn = true; c.disT = 0; onPhase('scatter'); buzz([20, 40, 20])
+          c.litT.fill(0); c.shineT = 0; uniforms.uFrN.value = 0
+        }
+      }
+      if (c.disOn) {
+        c.disT += d; u.tap = null
+        const T2 = SCATTER + FLUTTER, T3 = T2 + RETURN
+        uniforms.uDis.value = c.disT < SCATTER ? c.disT / SCATTER : c.disT < T2 ? 1 : Math.max(0, 1 - (c.disT - T2) / RETURN)
+        if (c.disT >= T3) { c.disOn = false; c.disDone = true; c.ended = true; uniforms.uDis.value = 0; onEnd() } // flower is home: the message comes
+      }
       if (u.lit) { u.lit.t += d; if (u.lit.t > 6) { u.lit = null; onWord(null) } }
-      if (u.tap) { // tap a sentence: it lights up and shows its meaning
+      if (u.tap && c.disDone) { // tap a sentence: it lights up and shows its meaning
         const tp = u.tap; u.tap = null
         const r = gl.domElement.getBoundingClientRect(), W = r.width, H = r.height
         const tm = uniforms.uTime.value, sw = uniforms.uSway.value, bob = uniforms.uBob.value
