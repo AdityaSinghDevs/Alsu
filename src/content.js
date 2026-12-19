@@ -2,7 +2,7 @@
 // words that are automatically shown in pink italics everywhere (you can also wrap any word in *stars*)
 export const KEYWORDS = ['baby', 'lily', 'lilies', 'I love you', 'my lil Alice', 'Alice', 'Alsu', 'jaanu', 'jaan', 'meri jaan']
 // the opening: black, one pulsing light, one line. Touching the light is also what wakes up the sound.
-export const OVERTURE_LINE = 'for Alice' // the single line of the opening
+export const OVERTURE_LINE = 'A lil Surprise for my Alice' // the single line of the opening
 export const OVERTURE_HINT = 'touch the light' // tiny hint under it
 export const OVERTURE_ON = true // false = skip the opening and go straight to the first page (it is also skipped with ?seed or ?tour)
 export const EYEBROW = 'FOR YOU'
@@ -86,7 +86,7 @@ export const BRIDGE = '...and for the 117 ways of saying what I wanna say...'
 export const VOICE = '/voice.mp3' // her voice note, plays with the final message
 export const HOLD_SECS = 8 // how long she has to hold the first flower (seconds)
 // shown while the camera pulls all the way back, just before the fast violet finale
-export const INTERLUDE = ['Every sentence here says the same thing,', 'so let me light all of them up for you.']
+export const INTERLUDE = ['Every sentence here tryna tell the same thing,', 'so let me light all of them up for you.']
 export const ASK_TAP = 'Now tap the flower, jaanu.' // asked once the whole flower glows and revolves
 
 // the magic revolve (just before the tap): the camera spins fast around the flower while sentences ignite one after another, the whole flower ends up violet
