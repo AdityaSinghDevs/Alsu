@@ -59,3 +59,9 @@ v29:
 - haptic.js: seed hold = continuous buzz whose gaps shrink to a steady hum as it completes (Android only).
 - Overture faster (line 1.3s, hint 2.6s, heartbeat 1.3s cycle, 4 thumps + 4 haptic beats on touch, opens in ~1.9s).
 - Tested: build + headless tour, no GLSL/JS errors. Not tested on a phone.
+
+v38 (performance, no visual/timing change):
+- public/_headers: long cache for /assets/* (hashed), 1 day for music/voice/favicon (Netlify applies it automatically).
+- index.html: preconnect to Google Fonts; vite.config.js plugin preloads the script fonts at low priority (hosted build only).
+- App.jsx: prepare() (fonts+atlas+flower) and preloadSong() now start ~5s after the overture closes (idle callback), at once for ?seed/?tour/5-tap shortcut. music.js: song element preload='none' until preloadSong(); unlockAudio only wakes the engine until then.
+- music.js: thump() waits for the audio engine to run, then App fires the vibration with it (sound and buzz line up on first visit); tick noise buffer built once in init(); ticks skipped while the engine is suspended (no late/bunched ticks).

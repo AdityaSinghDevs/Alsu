@@ -2,6 +2,7 @@ import { MUSIC, MUSIC_START, VOICE, LOOP_FADE_IN } from './content'
 const START = Number(new URLSearchParams(location.search).get('t') ?? MUSIC_START) || 0
 let audio, ctx, gain, fallback, lastVol = 0
 
+let noise
 let wanted = false, didSeek = false
 function applyStart() { if (wanted && !didSeek && audio && audio.readyState >= 1) { try { audio.currentTime = START; didSeek = true } catch (e) {} } }
 
@@ -12,8 +13,9 @@ function init() {
   gain = ctx.createGain()
   gain.gain.value = 0
   gain.connect(ctx.destination)
-  audio = new Audio(MUSIC)
-  audio.preload = 'auto'
+  audio = new Audio()
+  audio.preload = 'none' // the song is only fetched later (preloadSong), so it doesn't compete with the first screens
+  audio.src = MUSIC
   audio.playsInline = true
   audio.setAttribute('playsinline', '')
   audio.addEventListener('loadedmetadata', () => { if (!wanted) audio.currentTime = START; else applyStart() })
@@ -26,12 +28,25 @@ function init() {
   if (location.protocol.startsWith('http')) ctx.createMediaElementSource(audio).connect(gain)
   else audio.volume = 0
   audio.onerror = pad // no song yet: play a soft placeholder chord
+  noise = ctx.createBuffer(1, 1200, ctx.sampleRate) // the typing tick's click, built once here
+  const d = noise.getChannelData(0)
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)
+}
+
+// start fetching the song (called a few seconds after the opening, in the background; or at once for ?seed / ?tour)
+let songOn = false
+export function preloadSong() {
+  if (songOn) return
+  songOn = true
+  try { init(); audio.preload = 'auto'; audio.load() } catch (e) {}
+  try { fetch(MUSIC).catch(() => {}) } catch (e) {}
 }
 
 // Call on ANY tap/click/touch (iOS only counts touchend/click as an audio unlock): prepares audio silently.
 export function unlockAudio() {
   init()
   ctx.resume().catch(() => {})
+  if (!songOn && !wanted) return // only wake the audio engine for now; the song element is unlocked by the next tap once it is loading
   if (wanted) { if (audio.paused && !fallback) audio.play().catch(() => {}); return }
   audio.play().then(() => { if (!wanted) audio.pause() }).catch(() => {})
 }
@@ -39,6 +54,7 @@ export function unlockAudio() {
 // The long-press on the flower: really start the song (from START) at volume 0, the hold raises it.
 export function startMusic() {
   init()
+  preloadSong()
   preloadVoice()
   ctx.resume().catch(() => {})
   if (!wanted) {
@@ -60,8 +76,7 @@ export function nudgeMusic() {
 
 // start loading the song the moment the page opens, so it's ready (and starts instantly) when she long-presses
 if (typeof window !== 'undefined') {
-  try { init(); audio.load() } catch (e) {}
-  try { fetch(MUSIC).catch(() => {}) } catch (e) {}
+  try { init() } catch (e) {} // creates the (still suspended) audio engine and the tick sound early; the song itself waits for preloadSong()
 }
 
 if (typeof window !== 'undefined') {
@@ -86,14 +101,8 @@ export function setVolume(v, secs = 0.1) {
   if (!location.protocol.startsWith('http')) audio.volume = v
 }
 
-let noise
 export function tick(soft) {
-  if (!ctx) return
-  if (!noise) {
-    noise = ctx.createBuffer(1, 1200, ctx.sampleRate)
-    const d = noise.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)
-  }
+  if (!ctx || !noise || ctx.state !== 'running') return // a tick scheduled on a still-suspended engine would arrive late and bunch up
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
   src.buffer = noise
   f.type = 'bandpass'
@@ -132,15 +141,19 @@ export function songTime() { return audio && !fallback && !audio.paused && audio
 
 /** a soft synthesized heartbeat (lub-dub), used by the opening; works as soon as audio is unlocked by a tap */
 export function thump(beats = 2, gapSecs = 0.95) {
-  try {
-    init(); ctx.resume().catch(() => {})
-    for (let b = 0; b < beats; b++) for (const [off, amp, f] of [[0, 0.5, 58], [0.23, 0.36, 50]]) {
-      const t = ctx.currentTime + 0.02 + b * gapSecs + off, o = ctx.createOscillator(), g = ctx.createGain()
-      o.type = 'sine'; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.09)
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
-      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.32)
-    }
-  } catch (e) {}
+  try { init() } catch (e) { return Promise.resolve() }
+  const go = () => {
+    try {
+      for (let b = 0; b < beats; b++) for (const [off, amp, f] of [[0, 0.5, 58], [0.23, 0.36, 50]]) {
+        const t = ctx.currentTime + 0.02 + b * gapSecs + off, o = ctx.createOscillator(), g = ctx.createGain()
+        o.type = 'sine'; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.09)
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.32)
+      }
+    } catch (e) {}
+  }
+  // wait until the audio engine is really running (it takes a moment on the very first visit), so the sound starts when the caller's vibration does
+  return Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 600))]).then(go)
 }
 
 /** replay: silence her voice note and start the song again from its start second */

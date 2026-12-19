@@ -16,7 +16,7 @@ import { HOME, TITLE } from './home'
 import { rich } from './utils/rich'
 import Bud3D from './components/Bud3D'
 import BunnyScene from './components/Bunny'
-import { startMusic, nudgeMusic, setVolume, tick, playVoice, thump, unlockAudio, restartMusic } from './music'
+import { startMusic, nudgeMusic, setVolume, tick, playVoice, thump, unlockAudio, restartMusic, preloadSong } from './music'
 import { buzz, heartbeat, stopBuzz } from './haptic'
 import Constellation from './components/Constellation'
 
@@ -461,7 +461,7 @@ function Overture({ onDone }) {
   const [go, setGo] = useState(false)
   const open = () => {
     if (go) return
-    setGo(true); unlockAudio(); thump(4, 0.62); buzz([45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45])
+    setGo(true); unlockAudio(); thump(4, 0.62).then(() => buzz([45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45])) // vibration starts together with the sound
     setTimeout(onDone, 1900)
   }
   return (
@@ -493,7 +493,23 @@ export default function App() {
   const mainRef = useRef(null)
   const goLast = () => setTimeout(() => (solved === 0 ? mainRef.current?.querySelector('.qintro') : mainRef.current?.lastElementChild)?.scrollIntoView({ behavior: 'smooth' }), 150)
   useEffect(() => { if (!seedOnly && unlocked && solved < QUIZ.length) goLast() }, [solved, unlocked, caught])
-  useEffect(() => { prepare().then((d) => { setData(d); if (new URLSearchParams(location.search).has('tour')) setBloom(true) }) }, [])
+  // the heavy background work (fonts + text atlas + flower, and the song download) starts a few seconds after the opening, while she reads the home page / does the quiz,
+  // so it never competes with the opening and the first messages. ?seed / ?tour / the 5-tap shortcut start it at once.
+  const prepStarted = useRef(false)
+  useEffect(() => {
+    if (prepStarted.current) return
+    const q = new URLSearchParams(location.search), now = q.has('tour') || q.has('seed') || seedOnly
+    if (overture && !now) return
+    const run = () => {
+      if (prepStarted.current) return
+      prepStarted.current = true
+      preloadSong()
+      prepare().then((d) => { setData(d); if (q.has('tour')) setBloom(true) })
+    }
+    if (now) return run()
+    const id = setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 3000 }) : run()), 5000)
+    return () => clearTimeout(id)
+  }, [overture, seedOnly])
   const C = HOME.considered, L = HOME.languages
   const ticks = useMemo(() => { const t = languages.filter((l) => l.font === 'latin').map((l) => l.text); return [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] }, [])
   const bb = (i) => HOME.bunnyBefore.includes(i + 1)

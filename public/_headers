@@ -1,0 +1,9 @@
+# cache settings for Netlify (no visual or timing change; repeat visits just load faster)
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/music.mp3
+  Cache-Control: public, max-age=86400
+/voice.mp3
+  Cache-Control: public, max-age=86400
+/favicon.svg
+  Cache-Control: public, max-age=86400
