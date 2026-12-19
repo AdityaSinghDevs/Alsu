@@ -10,7 +10,7 @@ export const HELLO = ['Sup baby', 'I made something for you, Alice']
 // these are woven into the petals
 // Kashmiri (Koshur) lines in English letters -> their meaning on the card. The tour always stops on 3 of them. (have a Kashmiri speaker check the spelling!)
 export const KASHMIRI = { 'Bi chhus tse pyar karaan': 'I love you', 'Dilbar myaane': 'my darling', 'Zu vandai': 'I’d give you my life', 'Lagyi balai': 'may all your troubles be mine', 'Tsi chhukh myon anmol': 'you are so precious to me', 'Tsi chhukh myani jannat': 'you are my paradise' }
-export const KASHMIRI_MUST = 'Tsi chhukh myani jannat' // the tour ALWAYS lands on this one (must be a key of KASHMIRI)
+export const KASHMIRI_MUST = ['Tsi chhukh myani jannat', 'Lagyi balai'] // the tour ALWAYS lands on each of these (keys of KASHMIRI)
 // your memories: a backslash-n wraps a line, so each one stays a compact block on the petals (a long single line would spike out of the flower)
 export const MEMORIES = [
   'I still can’t forget how\nmagical our first kiss felt',
@@ -95,6 +95,7 @@ export const MAGIC_DELAY = 2.5 // seconds of zooming out + spinning BEFORE the f
 export const MAGIC_SECS = 7 // then seconds of lighting up (revolving the whole time) until the whole flower is lit
 export const MAGIC_SPIN = 2.2 // how fast the flower + background revolve during it (radians per second)
 export const MAGIC_GLITTER = 1.6 // glitter amount during it (0 = none, 1 = lots, 2 = a storm)
+export const GLITTER_AT = 0.7 // glitter starts at this fraction of the zoom-out (PULL_SECS), on real time, so it no longer waits for the beat
 export const GLITTER_RAMP = 2 // seconds for the glitter to build from a few slow sparkles up to the full storm at full speed (0 = full from the start)
 export const GLITTER_START_SPEED = 0.7 // how fast the first sparkles move, as a fraction of full speed (1 = no speed ramp)
 export const GLITTER_STREAK = 1.2 // length of the short streak behind each glitter (0 = none, 1 = short, 2 = long)

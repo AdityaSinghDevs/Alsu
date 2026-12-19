@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { beatNow, waitForBeat, nearestDownbeat } from '../beat'
 import { songTime, jumpMusic } from '../music'
 import * as THREE from 'three'
-import { FINAL_LOOK_Y, FINAL_ORBIT_SPEED, FINAL_SWAY, FINAL_BOB, MAGIC_SECS, MAGIC_SPIN, MAGIC_DELAY, GLITTER_RAMP, GLITTER_START_SPEED, PULL_SECS, KASHMIRI, KASHMIRI_MUST, MEMORIES, MEMORY_STOPS, MEMORY_HOLD_MAX, TOUR_PAD, TOUR_HOLD, TOUR_STOPS, TOUR_TRAVEL, WIDE_TRAVEL, WIDE_HOLD, FRENZY_HOPS, FRENZY_TRAVEL, FRENZY_HOLD, BF_HOLD as BFH, BF_HEROES, BEAT_PULSE, BEAT_SNAP, GLITTER_SONG_AT, JUMP_FADE_OUT, JUMP_FADE_IN } from '../content'
+import { FINAL_LOOK_Y, FINAL_ORBIT_SPEED, FINAL_SWAY, FINAL_BOB, MAGIC_SECS, MAGIC_SPIN, MAGIC_DELAY, GLITTER_AT, GLITTER_RAMP, GLITTER_START_SPEED, PULL_SECS, KASHMIRI, KASHMIRI_MUST, MEMORIES, MEMORY_STOPS, MEMORY_HOLD_MAX, TOUR_PAD, TOUR_HOLD, TOUR_STOPS, TOUR_TRAVEL, WIDE_TRAVEL, WIDE_HOLD, FRENZY_HOPS, FRENZY_TRAVEL, FRENZY_HOLD, BF_HOLD as BFH, BF_HEROES, BEAT_PULSE, BEAT_SNAP, GLITTER_SONG_AT, JUMP_FADE_OUT, JUMP_FADE_IN } from '../content'
 import { camMotion } from './CameraController'
 import { buzz } from '../haptic'
 
@@ -20,7 +20,8 @@ export function pickStops(words, head) {
   const ours = big.filter((w) => w.ph.lang === 'us' && w.comp !== 1 && !KASHMIRI[w.ph.text] && !MEMORIES.includes(w.ph.text))
   const mems = big.filter((w) => MEMORIES.includes(w.ph.text) && w.comp !== 1) // your memories: MEMORY_STOPS of them are always visited
   const ks = big.filter((w) => KASHMIRI[w.ph.text] && w.comp !== 1) // Kashmiri (Koshur) sentences: 3 stops, spread through the tour
-  const must = ks.filter((w) => w.ph.text === KASHMIRI_MUST) // this one is ALWAYS visited, once
+  const MUSTS = [].concat(KASHMIRI_MUST)
+  const must = ks.filter((w) => MUSTS.includes(w.ph.text)) // these are ALWAYS visited, once each
   const r = (n) => Math.floor(Math.random() * n)
   const m = (f, n) => Math.min(STOPS - 1, Math.round(STOPS * f) + r(n)) // slot positions scale with STOPS
   const ksSlots = new Set([m(0.1, 2), m(0.4, 2), m(0.7, 3)])
@@ -47,7 +48,10 @@ export function pickStops(words, head) {
     // If there aren't enough eligible leaf words, fall back to the regular pool.
     const wantsLeaf = stops.length % 3 === 1 && consecutiveLeaves < 2 && leaves.length > 0
     let pool
-    if (ksSlots.has(stops.length) && ks.length) pool = (!seen.has(KASHMIRI_MUST) && must.length && (ksSlots.size - [...ksSlots].filter((v) => v < stops.length).length <= 1 || Math.random() < 0.4)) ? must : ks
+    if (ksSlots.has(stops.length) && ks.length) {
+      const left = must.filter((w) => !seen.has(w.ph.text)), slotsLeft = [...ksSlots].filter((v) => v >= stops.length).length
+      pool = left.length && (left.length >= slotsLeft || Math.random() < 0.5) ? left : ks
+    }
     else if (memSlots.has(stops.length) && mems.some((w) => !seen.has(w.ph.text))) pool = mems.filter((w) => !seen.has(w.ph.text))
     else if (slots.has(stops.length) && ours.length) pool = ours
     else if (wantsLeaf) pool = leaves
@@ -268,8 +272,8 @@ export default function Tour({ words = [], stops, fast = [], head, uniforms, onW
       if (inMagic) {
         uniforms.uMagic.value = mgp
         c.shineT = mgp
-        { const gp = GLITTER_RAMP > 0 ? sm(0, GLITTER_RAMP, eff - MAGIC_DELAY) : 1; uniforms.uGT.value = eff < MAGIC_DELAY ? 0 : uniforms.uGT.value + d * 0.55 * (GLITTER_START_SPEED + (1 - GLITTER_START_SPEED) * gp) } // glitter clock: slow at first, then speeds up
-        uniforms.uGlit.value = eff < MAGIC_DELAY ? 0 : eff < mgEnd ? Math.min(1, (eff - MAGIC_DELAY) / 0.4) : Math.max(0, 1 - (eff - mgEnd) / 3.2) // glitter: bursts out, spreads, drifts up and fades
+        { const gAt = PULL_SECS * GLITTER_AT, gp = GLITTER_RAMP > 0 ? sm(0, GLITTER_RAMP, c.et - gAt) : 1; uniforms.uGT.value = c.et < gAt ? 0 : uniforms.uGT.value + d * 0.55 * (GLITTER_START_SPEED + (1 - GLITTER_START_SPEED) * gp) } // glitter clock: slow at first, then speeds up
+        uniforms.uGlit.value = c.et < PULL_SECS * GLITTER_AT ? 0 : eff < mgEnd ? Math.min(1, (c.et - PULL_SECS * GLITTER_AT) / 0.4) : Math.max(0, 1 - (eff - mgEnd) / 3.2) // glitter: bursts out, spreads, drifts up and fades
         if (mgp >= 1 && !c.mgDone) { c.mgDone = true; lightAll(1); uniforms.uIgn.value = 0 }
       } else {
         uniforms.uIgn.value = 0

@@ -288,7 +288,7 @@ function SaveBar({ onReplay }) {
   const [pct, setPct] = useState(0)
   const [note, setNote] = useState(null)
   const flash = (k) => { setNote(k); setTimeout(() => setNote((n) => (n === k ? null : n)), 4500) }
-    const decorate = (x, w, h) => { // the ending words drawn over the picture/GIF: message, paradise line, then the poem
+  const decorate = (x, w, h) => { // the ending words drawn over the picture/GIF: message, paradise line, then the poem
     const u = Math.min(w * 0.058, h * 0.05)
     const rows = [
       [FINAL[0], 0.62, 300, '#e9cfd9', 0],
@@ -461,8 +461,8 @@ function Overture({ onDone }) {
   const [go, setGo] = useState(false)
   const open = () => {
     if (go) return
-    setGo(true); unlockAudio(); thump(2); buzz([40, 110, 40])
-    setTimeout(onDone, 2600)
+    setGo(true); unlockAudio(); thump(4, 0.62); buzz([45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45, 330, 45, 90, 45])
+    setTimeout(onDone, 1900)
   }
   return (
     <div className={'overture' + (go ? ' go' : '')} onClick={open} onTouchEnd={(e) => { e.preventDefault(); open() }}>
@@ -517,6 +517,7 @@ export default function App() {
                 <p className="eyebrow">{HOME.eyebrow}</p>
                 <h1>{rich(HOME.title)}</h1>
                 <p className="lede">{rich(HOME.lede)}</p>
+                <p className="greetlead">{rich(HOME.greetLead)}</p>
                 <p className="greet">{rich(greeting())}</p>
                 <p className="hint">{HOME.hint[0]} ↓<br />{HOME.hint[1]}</p>
               </Reveal>

@@ -51,3 +51,11 @@ v28:
 - Butterflies: glow pass (halo + comet streak, stretched along flight) via GLOWPASS define on glowVertex; BF_SIZE / BF_TRAIL / BF_GLOW / BF_AMOUNT in content.js. Whole flower (all sentences, incl. stem/leaves) now leaves; BF_AMOUNT = share that stay visible, the rest shrink away in flight and re-form on return.
 - Ending: Paradise component (heart flies from projected flower head, headScreen in src/capture.js, lands beside PARADISE line), FOREVER poem, SaveBar (PNG + GIF). GIF = src/gif.js (own encoder, tested in node); frames grabbed in useFrame priority 2 after the composer pass; the ending words are drawn onto saved images.
 - Still NOT built/run in a browser (no network): check console for GLSL errors.
+
+v29:
+- home.js, content.js, quiz.js replaced with the user's latest versions (content.js: BEAT_SYNC false, INTERLUDE 'light all of them up'); SaveBar decorate() now draws the FOREVER poem too (App.jsx).
+- KASHMIRI_MUST is now an array: 'Tsi chhukh myani jannat' + 'Lagyi balai' are both mandatory tour stops (Tour.jsx pickStops).
+- HOME.greetLead: soft line above the time-of-day greeting (fixes the abrupt 'Good night'); css .greetlead.
+- haptic.js: seed hold = continuous buzz whose gaps shrink to a steady hum as it completes (Android only).
+- Overture faster (line 1.3s, hint 2.6s, heartbeat 1.3s cycle, 4 thumps + 4 haptic beats on touch, opens in ~1.9s).
+- Tested: build + headless tour, no GLSL/JS errors. Not tested on a phone.

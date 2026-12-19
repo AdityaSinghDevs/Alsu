@@ -8,6 +8,9 @@ export const HOME = {
   lede: 'I made something for you, Alice. It took me a while to find the right way to say it.',
   hint: ['SCROLL DOWN', 'IT IS WAITING FOR YOU'],
 
+  // small soft line right above the greeting, so the greeting doesn't arrive abruptly
+  greetLead: 'and before anything else\u2026',
+
   // line under the opening text, chosen by the time on her phone (hours are 0-23)
   greet: [
     { from: 5, to: 11, text: 'Good morning, *Alsu*. I hope today starts kindly for you babyy' },
