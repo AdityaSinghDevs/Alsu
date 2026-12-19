@@ -1,6 +1,6 @@
-import { MUSIC, MUSIC_START, VOICE } from './content'
+import { MUSIC, MUSIC_START, VOICE, LOOP_FADE_IN } from './content'
 const START = Number(new URLSearchParams(location.search).get('t') ?? MUSIC_START) || 0
-let audio, ctx, gain, fallback
+let audio, ctx, gain, fallback, lastVol = 0
 
 let wanted = false, didSeek = false
 function applyStart() { if (wanted && !didSeek && audio && audio.readyState >= 1) { try { audio.currentTime = START; didSeek = true } catch (e) {} } }
@@ -18,7 +18,10 @@ function init() {
   audio.setAttribute('playsinline', '')
   audio.addEventListener('loadedmetadata', () => { if (!wanted) audio.currentTime = START; else applyStart() })
   audio.addEventListener('canplay', applyStart)
-  audio.addEventListener('ended', () => { audio.currentTime = START; audio.play().catch(() => {}) })
+  audio.addEventListener('ended', () => { // loop: restart from the start second and fade back in slowly
+    audio.currentTime = START; audio.play().catch(() => {})
+    if (gain && location.protocol.startsWith('http')) { const t = ctx.currentTime, v = lastVol; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(0, t); gain.gain.setTargetAtTime(v, t + 0.1, LOOP_FADE_IN / 3) }
+  })
   // iPhones ignore audio.volume, so route through WebAudio when hosted
   if (location.protocol.startsWith('http')) ctx.createMediaElementSource(audio).connect(gain)
   else audio.volume = 0
@@ -78,6 +81,7 @@ function pad() {
 
 export function setVolume(v, secs = 0.1) {
   if (!ctx) return
+  lastVol = v
   gain.gain.setTargetAtTime(v, ctx.currentTime, secs / 3)
   if (!location.protocol.startsWith('http')) audio.volume = v
 }
@@ -100,7 +104,7 @@ export function tick(soft) {
 }
 
 // her voice note: ducks the song, plays over it, then lets the song swell back
-let voiceBuf, voiceLoading
+let voiceBuf, voiceLoading, voiceSrc
 function loadVoice() {
   if (voiceBuf || voiceLoading || !ctx) return
   voiceLoading = fetch(VOICE).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => { voiceBuf = b }).catch(() => {})
@@ -117,7 +121,46 @@ export async function playVoice() {
     g.gain.value = 1
     src.connect(g).connect(ctx.destination)
     setVolume(0.25, 1.5)
-    src.onended = () => setVolume(1, 4)
+    src.onended = () => { if (voiceSrc === src) { voiceSrc = null; setVolume(1, 4) } }
+    voiceSrc = src
     src.start()
   } catch (e) { setVolume(1, 2) }
+}
+
+/** where the song is right now in seconds (null if it is not playing yet) */
+export function songTime() { return audio && !fallback && !audio.paused && audio.readyState >= 2 ? audio.currentTime : null }
+
+/** a soft synthesized heartbeat (lub-dub), used by the opening; works as soon as audio is unlocked by a tap */
+export function thump(beats = 2, gapSecs = 0.95) {
+  try {
+    init(); ctx.resume().catch(() => {})
+    for (let b = 0; b < beats; b++) for (const [off, amp, f] of [[0, 0.5, 58], [0.23, 0.36, 50]]) {
+      const t = ctx.currentTime + 0.02 + b * gapSecs + off, o = ctx.createOscillator(), g = ctx.createGain()
+      o.type = 'sine'; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.09)
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.32)
+    }
+  } catch (e) {}
+}
+
+/** replay: silence her voice note and start the song again from its start second */
+export function restartMusic() {
+  try { if (voiceSrc) { const v = voiceSrc; voiceSrc = null; v.stop() } } catch (e) {}
+  init()
+  ctx.resume().catch(() => {})
+  wanted = true
+  if (!fallback) { try { audio.currentTime = START } catch (e) {} audio.play().catch(() => {}) }
+  setVolume(0.5, 0.05)
+  setTimeout(nudgeMusic, 250)
+}
+
+/** crossfade jump: fade the song out, continue from second `to`, fade back in */
+export function jumpMusic(to, out = 1.2, inn = 1.8) {
+  if (!ctx || !wanted || fallback || !audio) return
+  setVolume(0, out)
+  setTimeout(() => {
+    try { audio.currentTime = to } catch (e) {}
+    audio.play().catch(() => {})
+    setVolume(1, inn)
+  }, out * 1000)
 }

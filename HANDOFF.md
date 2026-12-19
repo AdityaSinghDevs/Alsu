@@ -13,4 +13,41 @@ Not yet checked: visual look of the lily and flow on a real phone, song playback
 Next: tune lily from user's screenshots, fill src/content.js, host it (e.g. Netlify drop of dist/).
 Run: npm install && npm run dev | npm run build (hosting) | npm run build:single (one HTML in dist-single/)
 
-Done (v22): secret jump = 5 quick taps in the top-left corner (any page) -> finished flower + final message + voice (App.jsx, `jump`). Tap-to-skip during the tour removed. Finale now: wide hold + interlude -> FRENZY (16 hard-cut jumps, FRENZY_JUMPS in content.js, each sentence lights violet and stays lit, subtle caption .flash) -> whole flower violet + pull-back/revolve -> TAP_ASK -> her tap: sentences fly off as butterflies circling the stem (uDis in wordShaders.js; SCATTER/FLUTTER/RETURN seconds in Tour.jsx) and return to pink/green -> FINAL message -> voice.
+Done (v23, based on v22(1)/B): 
+- Frenzy camera = B's glide path + snap-cuts: every 3rd/4th hop is a hard cut (tv 0.001, 1.7x distance, random roll tilt FAST_CUT_TILT, white-hot flash uFlash/uFlashPos); glides 1.4x; hops speed up toward the end (Tour.jsx seq build).
+- Magic revolve (replaces the old instant light-up before the tap): in the pull-back, camera spins fast (MAGIC_SPIN) while every sentence ignites at its own random moment (uMagic 0->1 over MAGIC_SECS, per-sentence threshold from seed, white ignition flash uIgn, wordShaders.js); ends with the whole flower violet, then TAP prompt. Controls in content.js: MAGIC_SECS (3-4), MAGIC_SPIN, MAGIC_GLITTER.
+- Glitter (components/Glitter.jsx, uGlit): pink/violet/gold sparkles burst from the flower during the magic revolve, spread over the screen and drift up, fading ~3s after.
+- Home page: 5 quick taps anywhere on the first (home) section -> straight to the seed (App.jsx homeTap; same as ?seed).
+- Haptics: long-press now sends ONE long heartbeat pattern (haptic.js heartbeat), beats get stronger/faster as the hold grows, re-armed if it runs out, stopped on release. Android Chrome only (iPhone ignores vibrate).
+- Kept from B: tap line + 45s auto-release, B's butterflies, corner skip (90px, flower scene only).
+
+Done (v24, on v23):
+- Hard snap-cuts REMOVED completely (no cut hops, no tilt, no white flash on hops). Frenzy = B's smooth glides only (1.4x distance, speeding up toward the end). Violet part is B's.
+- Lit sentences in the frenzy now GLOW (violet halo in the glow pass + brighter core, wordShaders.js vWl) and the glow stays for the rest of the finale; whole-flower lit state has a lighter halo.
+- Magic revolve retimed (content.js): camera pulls out over PULL_SECS=3.5 and spins; first ignition only after MAGIC_DELAY=2.5s; ignition then runs MAGIC_SECS=5s with the revolve at full speed the whole time, ending fully lit, then spin eases down -> TAP prompt. Glitter unchanged, but now starts at the first ignition.
+- Secret jump: once the lily is building (Bloom scene) tap the top-left corner (90px) 5 times quickly -> lily instantly fully built, tour skips the sentence stops and goes straight to the pull-back + "Every sentence here says the same thing, so let me light them up for you" -> glow finale. Tapping 5x again during the tour still skips to the very end (App.jsx cornerSkip, Experience jump prop, Tour jump prop).
+- content.js: MUSIC_START 16, MUSIC_HOLD_MIN 0.0 (others as given).
+- Not run on a device: only a build check was done.
+
+Done (v25, on v24):
+- Butterflies (wordShaders.js): each sentence quad becomes a two-wing butterfly (mirrored upper/lower lobes, gold rim, veins, sentence's words tiled across the membrane, opaque + blooms). 75% roam: each wanders its own lazy loop over a wide area (radius 2-7, height 1-8) so the screen fills; 25% still circle the stem. Wing size span clamp(len*0.5, 0.22, 0.62).
+- Kashmiri (Koshur) lines in content.js KASHMIRI (shown on the card as 'Kashmiri · Koshur' + meaning): Bi chhus tse pyar karaan / Dilbar myaane / Zu vandai / Lagyi balai. pickStops (Tour.jsx) always puts exactly 3 Kashmiri stops in the tour (slots ~1-2, 4-5, 7-9). SPELLING NOT VERIFIED by a native speaker (Zu vandai / Lagyi balai from gyawun.com; 'Dilbar myaane' from the song title 'myaani dilbaro'). Edit/add lines in KASHMIRI only.
+- Tour holds: TOUR_HOLD = 3.5s in content.js (was 5).
+
+Done (v26, on v25):
+- All tour timing now in src/content.js (TOUR TUNING block): TOUR_STOPS, TOUR_HOLD, TOUR_TRAVEL, WIDE_TRAVEL, WIDE_HOLD, FRENZY_HOPS, FRENZY_TRAVEL [first,last], FRENZY_HOLD [first,last]. Kashmiri/own-line slots in pickStops now scale with TOUR_STOPS (use 6+).
+- Butterflies rewritten (wordShaders.js): no words in wings any more; clean smooth two-lobe wings, dark scalloped border with light dots, veins, gold edge, small body, AA edges. Body points along its flight direction. Per-butterfly randoms use hs() hash (old fract(seed*k) made neighbours follow trails). Kinds: ~18% circle the stem, BF_LEAVERS (14%) sail across and fully off screen on a loop (camera-relative), rest roam with their own random waves. Launch = burst in random direction (no petal trails).
+- BF_HEROES (default 2): big butterflies swoop from far toward the camera (nearly fill screen) then veer off and shrink away; opposite sides, 5.2s apart, 6.2s each, timed by uniform uBfT (set in Tour.jsx). BF_HOLD raised 10 -> 12 (content.js) so both finish before the return; keep BF_HOLD >= 12 if BF_HEROES is 2.
+- NOT run in a browser: GLSL was reviewed by hand + vite build only. If the butterfly shader fails to compile, check the browser console for the line number (all new code is in wordShaders.js helpers + the '---- butterflies' block + the 'vBf > 0.5' fragment block).
+
+Done (v27, on v26):
+- Butterflies: colours kept below bloom threshold (no white blowout), dark slim body, hero size 0.62 (was 0.9). Stem now also turns into GREEN butterflies. BF_AMOUNT (content.js, 0-1) = share of sentences that become butterflies (rest stay on the flower). BF_HEROES up to 3 (spacing 4s, uHeroSeed[3]).
+- Kashmiri: added 'Tsi chhukh myon anmol' (you are so precious to me) and 'Tsi chhukh myani jannat' (you are my paradise); KASHMIRI_MUST = the paradise line, pickStops always lands on it once. SPELLING NOT VERIFIED (gender/verb forms especially).
+- Home pane: .frame bg alpha .14, no backdrop blur -> stars visible.
+- Glitter: each sparkle has a short additive line streak (GLITTER_STREAK in content.js, 0 = off). New code in Glitter.jsx.
+- NOT built/run (no network in sandbox): check browser console for GLSL errors.
+
+v28:
+- Butterflies: glow pass (halo + comet streak, stretched along flight) via GLOWPASS define on glowVertex; BF_SIZE / BF_TRAIL / BF_GLOW / BF_AMOUNT in content.js. Whole flower (all sentences, incl. stem/leaves) now leaves; BF_AMOUNT = share that stay visible, the rest shrink away in flight and re-form on return.
+- Ending: Paradise component (heart flies from projected flower head, headScreen in src/capture.js, lands beside PARADISE line), FOREVER poem, SaveBar (PNG + GIF). GIF = src/gif.js (own encoder, tested in node); frames grabbed in useFrame priority 2 after the composer pass; the ending words are drawn onto saved images.
+- Still NOT built/run in a browser (no network): check console for GLSL errors.
