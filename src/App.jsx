@@ -16,7 +16,7 @@ import { HOME, TITLE } from './home'
 import { rich } from './utils/rich'
 import Bud3D from './components/Bud3D'
 import BunnyScene from './components/Bunny'
-import { startMusic, nudgeMusic, setVolume, tick, playVoice, thump, unlockAudio, restartMusic, preloadSong } from './music'
+import { startMusic, nudgeMusic, setVolume, tickAt, playVoice, thump, unlockAudio, restartMusic, preloadSong } from './music'
 import { buzz, heartbeat, stopBuzz } from './haptic'
 import Constellation from './components/Constellation'
 
@@ -207,20 +207,30 @@ function CodeTyper({ text, done }) {
 function Typed({ parts, onDone }) {
   const [text, setText] = useState('')
   useEffect(() => {
-    let dead = false
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-    ;(async () => {
-      for (let i = 0; i < parts.length; i++) {
-        const p = parts[i]
-        for (let c = 1; c <= p.length; c++) { if (dead) return; setText(p.slice(0, c)); if (p[c - 1] !== ' ') tick(); await sleep(50 + Math.random() * 60) }
-        if (i === parts.length - 1) break
-        await sleep(1000)
-        for (let c = p.length - 1; c >= 0; c--) { if (dead) return; setText(p.slice(0, c)); tick(true); await sleep(24) }
-        await sleep(400)
-      }
-      if (!dead) onDone()
-    })()
-    return () => { dead = true }
+    // same typing as before (same random gaps, same pauses), but laid out on one timeline: the text always shows what the clock says (it catches up after a busy moment
+    // instead of slipping), and every click is scheduled ahead on the audio clock, one per letter
+    const ev = [] // [ms, text shown, click: null (none) | false (normal) | true (soft)]
+    let t = 0
+    parts.forEach((p, i) => {
+      for (let c = 1; c <= p.length; c++) { ev.push([t, p.slice(0, c), p[c - 1] === ' ' ? null : false]); t += 50 + Math.random() * 60 }
+      if (i === parts.length - 1) return
+      t += 1000
+      for (let c = p.length - 1; c >= 0; c--) { ev.push([t, p.slice(0, c), true]); t += 24 }
+      t += 400
+    })
+    let shown = 0, sched = 0, id
+    const start = performance.now()
+    const step = () => {
+      const e = performance.now() - start
+      while (sched < ev.length && ev[sched][0] <= e + 200) { const d = (ev[sched][0] - e) / 1000; if (ev[sched][2] !== null && d > -0.08) tickAt(d, ev[sched][2]); sched++ }
+      let j = shown
+      while (j < ev.length && ev[j][0] <= e) j++
+      if (j > shown) { shown = j; setText(ev[j - 1][1]) }
+      if (e >= t) return onDone()
+      id = requestAnimationFrame(step)
+    }
+    id = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(id)
   }, [])
   return <p className="caret">{rich(text)}</p>
 }

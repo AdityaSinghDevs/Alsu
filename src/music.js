@@ -2,9 +2,28 @@ import { MUSIC, MUSIC_START, VOICE, LOOP_FADE_IN } from './content'
 const START = Number(new URLSearchParams(location.search).get('t') ?? MUSIC_START) || 0
 let audio, ctx, gain, fallback, lastVol = 0
 
-let noise
+let noise, thumpBuf, thumpKey
 let wanted = false, didSeek = false
 function applyStart() { if (wanted && !didSeek && audio && audio.readyState >= 1) { try { audio.currentTime = START; didSeek = true } catch (e) {} } }
+
+// the opening heartbeat (lub-dub x beats) rendered once into a buffer: same pitches and envelope as the old oscillators, but at the tap it is just "play"
+function makeThump(beats, gap) {
+  const sr = ctx.sampleRate, len = Math.ceil(((beats - 1) * gap + 0.23 + 0.32) * sr)
+  const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0)
+  for (let b = 0; b < beats; b++) for (const [off, amp, f] of [[0, 0.5, 58], [0.23, 0.36, 50]]) {
+    const s0 = Math.floor((b * gap + off) * sr), n = Math.floor(0.3 * sr)
+    let ph = 0
+    for (let i = 0; i < n && s0 + i < len; i++) {
+      const t = i / sr
+      const fr = t < 0.09 ? f * 1.6 * Math.pow(1 / 1.6, t / 0.09) : f // pitch drops from 1.6x to f over 0.09s
+      ph += (2 * Math.PI * fr) / sr
+      const env = t < 0.02 ? 0.0001 * Math.pow(amp / 0.0001, t / 0.02) : amp * Math.pow(0.0001 / amp, Math.min(1, (t - 0.02) / 0.26))
+      d[s0 + i] += Math.sin(ph) * env
+    }
+  }
+  thumpKey = beats + ':' + gap
+  return buf
+}
 
 function init() {
   if (ctx) return
@@ -31,6 +50,7 @@ function init() {
   noise = ctx.createBuffer(1, 1200, ctx.sampleRate) // the typing tick's click, built once here
   const d = noise.getChannelData(0)
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)
+  thumpBuf = makeThump(4, 0.62) // the opening heartbeat, rendered once here
 }
 
 // start fetching the song (called a few seconds after the opening, in the background; or at once for ?seed / ?tour)
@@ -101,16 +121,20 @@ export function setVolume(v, secs = 0.1) {
   if (!location.protocol.startsWith('http')) audio.volume = v
 }
 
-export function tick(soft) {
-  if (!ctx || !noise || ctx.state !== 'running') return // a tick scheduled on a still-suspended engine would arrive late and bunch up
+// one typing click, `delay` seconds from now on the audio engine's own clock (so a busy page can't make it late)
+export function tickAt(delay, soft) {
+  if (!ctx || !noise) return
+  if (ctx.state !== 'running') { ctx.resume().catch(() => {}); return } // a click scheduled on a suspended engine would arrive late and bunch up
+  const t = ctx.currentTime + Math.max(0.003, delay)
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
   src.buffer = noise
   f.type = 'bandpass'
   f.frequency.value = (soft ? 1800 : 2600) + Math.random() * 900
   g.gain.value = soft ? 0.05 : 0.08
   src.connect(f).connect(g).connect(ctx.destination)
-  src.start()
+  src.start(t)
 }
+export const tick = (soft) => tickAt(0, soft)
 
 // her voice note: ducks the song, plays over it, then lets the song swell back
 let voiceBuf, voiceLoading, voiceSrc
@@ -144,12 +168,11 @@ export function thump(beats = 2, gapSecs = 0.95) {
   try { init() } catch (e) { return Promise.resolve() }
   const go = () => {
     try {
-      for (let b = 0; b < beats; b++) for (const [off, amp, f] of [[0, 0.5, 58], [0.23, 0.36, 50]]) {
-        const t = ctx.currentTime + 0.02 + b * gapSecs + off, o = ctx.createOscillator(), g = ctx.createGain()
-        o.type = 'sine'; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.09)
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
-        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.32)
-      }
+      if (!thumpBuf || thumpKey !== beats + ':' + gapSecs) thumpBuf = makeThump(beats, gapSecs)
+      const src = ctx.createBufferSource()
+      src.buffer = thumpBuf
+      src.connect(ctx.destination)
+      src.start(ctx.currentTime + 0.02)
     } catch (e) {}
   }
   // wait until the audio engine is really running (it takes a moment on the very first visit), so the sound starts when the caller's vibration does

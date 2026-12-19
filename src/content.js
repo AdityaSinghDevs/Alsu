@@ -95,7 +95,7 @@ export const MAGIC_DELAY = 2.5 // seconds of zooming out + spinning BEFORE the f
 export const MAGIC_SECS = 7 // then seconds of lighting up (revolving the whole time) until the whole flower is lit
 export const MAGIC_SPIN = 2.2 // how fast the flower + background revolve during it (radians per second)
 export const MAGIC_GLITTER = 1.6 // glitter amount during it (0 = none, 1 = lots, 2 = a storm)
-export const GLITTER_AT = 0.7 // glitter starts at this fraction of the zoom-out (PULL_SECS), on real time, so it no longer waits for the beat
-export const GLITTER_RAMP = 2 // seconds for the glitter to build from a few slow sparkles up to the full storm at full speed (0 = full from the start)
-export const GLITTER_START_SPEED = 0.7 // how fast the first sparkles move, as a fraction of full speed (1 = no speed ramp)
-export const GLITTER_STREAK = 1.2 // length of the short streak behind each glitter (0 = none, 1 = short, 2 = long)
+export const GLITTER_AT = 0.5 // glitter starts at this fraction of the zoom-out (PULL_SECS), on real time, so it no longer waits for the beat
+export const GLITTER_RAMP = 3 // seconds for the glitter to build from a few slow sparkles up to the full storm at full speed (0 = full from the start)
+export const GLITTER_START_SPEED = 0.6 // how fast the first sparkles move, as a fraction of full speed (1 = no speed ramp)
+export const GLITTER_STREAK = 1.1 // length of the short streak behind each glitter (0 = none, 1 = short, 2 = long)
