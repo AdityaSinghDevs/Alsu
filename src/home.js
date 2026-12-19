@@ -5,7 +5,7 @@ export const TITLE = 'for-my-alice' // text in the little window bar at the top
 export const HOME = {
   eyebrow: 'FOR MY ALICE',
   title: 'Sup *baby*',
-  lede: 'I made something for you, Alice. It took me a while to find the right way to say it.',
+  lede: 'I made something for you, Alice.',
   hint: ['SCROLL DOWN', 'IT IS WAITING FOR YOU'],
 
   // small soft line right above the greeting, so the greeting doesn't arrive abruptly
